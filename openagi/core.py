@@ -96,7 +96,7 @@ class Agent:
         observation_context = "\n".join(
             f"- Prior observation from tool {item['tool']} "
             f"({item['argument']}): {item['observation'][:500]} "
-            f"[source episode {item['id']}]"
+            f"[observation record {item['id']}]"
             for item in prior_observations
         ) or "No prior environment observations."
         memory_context += "\nPrior sourced observations (verify before relying):\n" + observation_context
