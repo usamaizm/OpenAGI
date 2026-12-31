@@ -175,3 +175,24 @@ def test_semantic_memory_foreign_key_cascade_removes_orphaned_vectors(tmp_path):
         ).fetchone()[0]
 
     assert remaining == 0
+
+
+def test_observation_memory_preserves_tool_provenance_and_filters_queries(tmp_path):
+    memory = SQLiteMemory(tmp_path / "observations.sqlite3")
+    observation_id = memory.record_observation(
+        task="Check weather station",
+        tool="weather_lookup",
+        argument="Stockton",
+        observation="Station reports light rain",
+        metadata={"source": "allowlisted_tool"},
+    )
+
+    matches = memory.recall_observations("Stockton rain")
+
+    assert len(matches) == 1
+    assert matches[0]["id"] == observation_id
+    assert matches[0]["tool"] == "weather_lookup"
+    assert matches[0]["observation"] == "Station reports light rain"
+    assert matches[0]["metadata"] == '{"source": "allowlisted_tool"}'
+    assert memory.recall_observations("orbital mechanics") == []
+    assert memory.recall_observations("Stockton", limit=0) == []
