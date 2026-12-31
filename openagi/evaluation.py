@@ -6,6 +6,7 @@ self-reported confidence is recorded but never treated as evidence of success.
 from __future__ import annotations
 
 from dataclasses import dataclass
+import random
 from typing import Callable, Iterable
 
 from .core import Agent
@@ -177,12 +178,25 @@ class AgentComparisonReport:
     unchanged: int
     accuracy_delta: float
     by_capability_delta: dict[str, float]
+    bootstrap_95_ci: tuple[float, float] | None
+
+
+def _percentile(sorted_values: list[float], probability: float) -> float:
+    """Linearly interpolated percentile of a non-empty sorted sample."""
+    position = (len(sorted_values) - 1) * probability
+    lower = int(position)
+    upper = min(lower + 1, len(sorted_values) - 1)
+    fraction = position - lower
+    return sorted_values[lower] * (1.0 - fraction) + sorted_values[upper] * fraction
 
 
 def evaluate_agent_comparison(
     reference_agent: Agent,
     candidate_agent: Agent,
     cases: Iterable[EvaluationCase],
+    *,
+    bootstrap_samples: int = 2000,
+    seed: int = 0,
 ) -> AgentComparisonReport:
     """Compare two agents on the same read-only benchmark cases.
 
@@ -190,6 +204,10 @@ def evaluate_agent_comparison(
     comparison does not silently become a memory-access comparison. Their
     stores may be shared because evaluate() never writes experience.
     """
+    if bootstrap_samples < 100:
+        raise ValueError("bootstrap_samples must be at least 100")
+    if not isinstance(seed, int):
+        raise ValueError("seed must be an integer")
     if reference_agent.config.memory_enabled != candidate_agent.config.memory_enabled:
         raise ValueError("agents must use the same memory-enabled policy")
     if reference_agent.config.max_memory_items != candidate_agent.config.max_memory_items:
@@ -214,6 +232,23 @@ def evaluate_agent_comparison(
         else:
             unchanged += 1
 
+    paired_deltas = [
+        float(candidate_by_id[case_id].passed) - float(reference_by_id[case_id].passed)
+        for case_id in ids
+    ]
+    interval = None
+    if paired_deltas:
+        rng = random.Random(seed)
+        n = len(paired_deltas)
+        bootstrap_means = sorted(
+            sum(paired_deltas[rng.randrange(n)] for _ in range(n)) / n
+            for _ in range(bootstrap_samples)
+        )
+        interval = (
+            _percentile(bootstrap_means, 0.025),
+            _percentile(bootstrap_means, 0.975),
+        )
+
     capabilities = set(reference.by_capability) | set(candidate.by_capability)
     deltas = {
         capability: (
@@ -230,6 +265,7 @@ def evaluate_agent_comparison(
         unchanged=unchanged,
         accuracy_delta=candidate.accuracy - reference.accuracy,
         by_capability_delta=deltas,
+        bootstrap_95_ci=interval,
     )
 
 
