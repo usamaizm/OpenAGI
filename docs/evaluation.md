@@ -65,3 +65,21 @@ otherwise identical. The helper rejects shared stores, incorrect memory
 settings, and duplicate case IDs. These descriptive counts are not a
 significance test; report sample size and replicate across independently
 designed task sets before drawing conclusions.
+
+
+## Semantic memory adapter
+
+The default `SQLiteMemory` remains the dependency-free lexical baseline.
+For a controlled semantic-retrieval experiment, inject an implementation of
+`EmbeddingProvider` into `SemanticSQLiteMemory`. The provider must implement
+`embed(text) -> sequence[float]`; OpenAGI does not choose a model or make
+network calls on its own. Episode vectors are persisted at write time and
+queries are embedded at recall time, then ranked with cosine similarity.
+
+Use the same embedding model and version for stored episodes and queries.
+Vectors must be finite, non-empty, non-zero, and dimensionally consistent.
+Changing embedding models requires re-embedding the stored corpus. Compare
+semantic and lexical retrieval on the same held-out cases, and report provider
+identity, model version, dimensions, latency, and retrieval failures. This
+adapter is infrastructure for an experiment, not evidence that the agent has
+acquired semantic understanding.
