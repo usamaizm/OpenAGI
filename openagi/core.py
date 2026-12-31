@@ -117,7 +117,7 @@ class Agent:
                 raise ValueError("each proposed step must contain id, tool, argument, and depends_on")
             if not isinstance(item["depends_on"], list):
                 raise ValueError("step dependencies must be an array")
-            if item["tool"] not in known_tools:
+            if not isinstance(item["tool"], str) or item["tool"] not in known_tools:
                 raise ValueError(f"proposed tool is not allowlisted: {item['tool']}")
             steps.append(PlanStep(
                 step_id=item["id"],
