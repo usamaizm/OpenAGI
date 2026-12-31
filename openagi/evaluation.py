@@ -48,10 +48,16 @@ def evaluate(agent: Agent, cases: Iterable[EvaluationCase]) -> EvaluationReport:
     binary correctness. It is descriptive only: confidence may not be a
     calibrated probability, and graders define the benchmark's validity.
     """
+    fixed_cases = tuple(cases)
+    ids = [case.case_id for case in fixed_cases]
+    if len(ids) != len(set(ids)):
+        raise ValueError("Evaluation case IDs must be unique")
     results: list[CaseResult] = []
-    for case in cases:
+    for case in fixed_cases:
         if not case.case_id.strip() or not case.task.strip():
             raise ValueError("Each evaluation case needs a non-empty id and task")
+        if not case.capability.strip():
+            raise ValueError("Each evaluation case needs a non-empty capability")
         # Keep held-out cases independent: they may read seeded experience,
         # but must never become training data for later cases in this report.
         output = agent.run(case.task, record_experience=False)
