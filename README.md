@@ -6,7 +6,7 @@ OpenAGI is an attempt to build and evaluate an integrated cognitive architecture
 
 ## Implemented research infrastructure
 
-- A bounded model-driven agent loop with explicit uncertainty and limitations.
+- A bounded model-driven agent loop with explicit uncertainty and limitations, plus an optional separate-model reviewer that flags unsupported answers without treating review as proof.
 - A provider-independent language-model interface and transparent offline baseline.
 - SQLite episodic memory, optional embedding-based retrieval, and memory ablation evaluation.
 - Provenance-preserving storage and retrieval of tool observations.
