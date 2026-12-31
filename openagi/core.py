@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from .memory import SQLiteMemory
 from .planning import PlanReport, PlanStep, execute_plan as execute_tool_plan, validate_plan
 from .world_model import WorldModel
+from .forecasting import Forecast, ForecastStore
 from .models import LanguageModel, model_from_env
 from .tools import ToolRegistry, default_tools
 
@@ -45,9 +46,11 @@ class Agent:
         config: AgentConfig | None = None,
         world_model: WorldModel | None = None,
         verifier: LanguageModel | None = None,
+        forecast_store: ForecastStore | None = None,
     ) -> None:
         self.model = model if model is not None else model_from_env()
         self.verifier = verifier
+        self.forecast_store = forecast_store or ForecastStore(self.memory.path)
         self.memory = memory or SQLiteMemory()
         self.world_model = world_model or WorldModel(self.memory.path)
         self.tools = tools or default_tools()
@@ -56,6 +59,43 @@ class Agent:
             raise ValueError("max_tool_calls must not be negative")
         if self.config.max_memory_items < 0:
             raise ValueError("max_memory_items must not be negative")
+
+    def predict_outcome(self, question: str, *, evidence: str = "") -> Forecast:
+        """Make and persist a probabilistic prediction for later resolution."""
+        if not isinstance(question, str) or not question.strip():
+            raise ValueError("question must not be empty")
+        if not isinstance(evidence, str):
+            raise ValueError("evidence must be a string")
+        prompt = (
+            f"Prediction question: {question.strip()}\\nAvailable evidence: {evidence}\\n"
+            "Estimate the probability that the proposition will be true. "
+            "Return ONLY JSON with exactly these keys: probability (number from 0 to 1), "
+            "rationale (string). Do not claim certainty without evidence."
+        )
+        raw = self.model.generate(
+            self.config.system_identity + " Make calibrated probabilistic forecasts.",
+            prompt,
+        ).text.strip()
+        try:
+            payload = json.loads(raw)
+        except json.JSONDecodeError as exc:
+            raise ValueError("model returned invalid forecast JSON") from exc
+        if not isinstance(payload, dict) or set(payload) != {"probability", "rationale"}:
+            raise ValueError("forecast must contain only probability and rationale")
+        if (isinstance(payload["probability"], bool)
+                or not isinstance(payload["probability"], (int, float))
+                or not isinstance(payload["rationale"], str)
+                or not payload["rationale"].strip()):
+            raise ValueError("forecast probability and rationale have invalid types")
+        forecast_id = self.forecast_store.create(
+            question=question.strip(), probability=payload["probability"],
+            rationale=payload["rationale"], source=type(self.model).__name__,
+        )
+        return self.forecast_store.get(forecast_id)
+
+    def resolve_prediction(self, forecast_id: int, outcome: bool) -> Forecast:
+        """Record an observed outcome exactly once for later calibration."""
+        return self.forecast_store.resolve(forecast_id, outcome)
 
     def _plan(self, task: str, memory_context: str) -> dict:
         names = [item["name"] for item in self.tools.describe()]
