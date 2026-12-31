@@ -9,11 +9,13 @@ OpenAGI is an attempt to build and evaluate an integrated cognitive architecture
 - A single cognitive orchestration loop: task context → model → evaluation metadata → persistent experience.
 - A provider-independent language-model interface, with an explicit offline placeholder.
 - Persistent SQLite episodic memory with lexical baseline and an injectable semantic embedding adapter.
+- Provenance-preserving storage and retrieval of tool observations.
+- A separate validated-lesson store that rejects unverified self-reflections and feeds externally verified strategies back into later runs.
 - Held-out retrieval evaluation with precision@k, recall@k, and mean reciprocal rank.
 - An allowlisted tool registry and a restricted arithmetic tool (no arbitrary shell or code execution).
 - A CLI, packaging metadata, starter tests, and a research agenda.
 
-The implementation is deliberately transparent about its limits. The offline model is not an intelligent model, lexical memory is not semantic memory, and the current agent does not yet implement a learned world model, continual parameter learning, robust autonomous planning, or multimodal perception.
+Validated lessons must be explicitly marked as validated by an external grader or human; the agent cannot promote its own guesses into trusted skills. Evaluation runs remain read-only with respect to experience and observation memory.\n\nThe implementation is deliberately transparent about its limits. The offline model is not an intelligent model, lexical memory is not semantic memory, and the current agent does not yet implement a learned world model, continual parameter learning, robust autonomous planning, or multimodal perception.
 
 ## Install
 
