@@ -272,7 +272,7 @@ def test_lesson_promotion_requires_multiple_external_passes(tmp_path):
     lessons = memory.recall_lessons("measurements units")
     assert len(lessons) == 1
     assert lessons[0]["source"] == "held-out-units-v1"
-    assert "3/3 held-out cases passed" in lessons[0]["evidence"]
+    assert "3/3 evaluation cases passed" in lessons[0]["evidence"]
 
 
 def test_lesson_promotion_rejects_failed_mixed_or_insufficient_evidence(tmp_path):
