@@ -1,11 +1,10 @@
-"""Integrated cognitive loop: context -> deliberation -> action -> evaluation -> memory."""
+"""Integrated cognitive loop: context -> deliberation -> memory."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any
 
 from .memory import SQLiteMemory
-from .models import LanguageModel, OfflineModel
+from .models import LanguageModel, model_from_env
 from .tools import ToolRegistry, default_tools
 
 
@@ -30,11 +29,7 @@ class AgentResult:
 
 
 class Agent:
-    """A research scaffold, not a claim of AGI.
-
-    The first implementation keeps policy and orchestration explicit so each
-    subsystem can be benchmarked and replaced independently.
-    """
+    """A research scaffold, not a claim of AGI."""
 
     def __init__(
         self,
@@ -43,7 +38,7 @@ class Agent:
         tools: ToolRegistry | None = None,
         config: AgentConfig | None = None,
     ) -> None:
-        self.model = model or OfflineModel()
+        self.model = model if model is not None else model_from_env()
         self.memory = memory or SQLiteMemory()
         self.tools = tools or default_tools()
         self.config = config or AgentConfig()
@@ -58,22 +53,20 @@ class Agent:
             f"- Previous task: {e['task']}\n  Outcome: {e['outcome'][:500]}"
             for e in episodes
         ) or "No relevant prior episodes."
-
         tool_context = "\n".join(
             f"- {item['name']}: {item['description']}" for item in self.tools.describe()
         ) or "No tools available."
-
         prompt = (
             f"USER TASK:\n{task}\n\nRELEVANT EXPERIENCE:\n{memory_context}"
-            f"\n\nAVAILABLE TOOLS (must be explicitly requested by the user or policy):\n{tool_context}"
+            f"\n\nAVAILABLE TOOLS:\n{tool_context}"
             "\n\nRespond with a useful solution. Explain uncertainty and what would verify the result."
         )
         response = self.model.generate(self.config.system_identity, prompt)
         limitations = []
-        if isinstance(self.model, OfflineModel):
-            limitations.append("OfflineModel is a placeholder baseline, not a capable reasoning model.")
         if response.confidence < 0.5:
-            limitations.append("Low model confidence; independently verify important claims.")
+            limitations.append("Confidence is not independently calibrated; verify important claims.")
+        if type(self.model).__name__ == "OfflineModel":
+            limitations.append("OfflineModel is a placeholder baseline, not a capable reasoning model.")
 
         self.memory.remember(
             task, response.text,
