@@ -6,6 +6,26 @@ Investigate architectures that support broad task competence, adaptation, transf
 long-horizon planning, and learning from experience. AGI is not a solved engineering
 specification; this repository makes no claim that its current implementation is AGI.
 
+## Current engineering baseline
+
+The repository now contains several connected, testable research lanes:
+
+- **Orchestration and action:** a bounded model-driven agent loop with an allowlisted
+  tool registry, model-proposed structured plans, DAG validation, dependency-aware
+  execution, duplicate suppression, and failure isolation.
+- **Memory and learning:** SQLite episodic memory, sourced tool observations,
+  externally validated lesson promotion, optional embedding retrieval, and paired
+  memory ablations.
+- **World state:** a persistent relational fact store that retains source and
+  confidence metadata and surfaces contradictory claims instead of overwriting them.
+- **Evaluation:** externally graded capability benchmarks, calibration diagnostics,
+  retrieval metrics, and paired reference/candidate comparisons.
+
+These components provide inspectable infrastructure, not proof of general
+intelligence. The world-state store is not a predictive causal model; structured
+execution is not evidence of reliable autonomous long-horizon planning; and
+validated lesson storage is not continual parameter learning.
+
 ## Integrated hypothesis
 
 A useful research system needs a closed cognitive cycle:
@@ -13,30 +33,33 @@ A useful research system needs a closed cognitive cycle:
 1. **Perception and task representation** — turn observations into explicit state.
 2. **World model** — represent entities, relations, uncertainty, and causal hypotheses.
 3. **Reasoning** — combine learned statistical representations with explicit operations.
-4. **Planning** — generate candidate actions and predict consequences.
+4. **Planning** — generate candidate actions, predict consequences, and manage dependencies.
 5. **Action** — use a narrow, permissioned tool interface.
 6. **Evaluation** — compare outcomes with predictions and task criteria.
 7. **Memory and learning** — retain episodes and update strategies based on measured feedback.
 8. **Metacognition** — estimate uncertainty, detect failure, and request evidence.
 
-The current code implements only a small, inspectable orchestration baseline, SQLite
-episodic memory, a model interface, and a safe arithmetic tool. The other capabilities
-are research hypotheses, not completed features.
+The current code implements parts of task orchestration, relational state, tool
+execution, memory, and evaluation. Predictive world modeling, multimodal perception,
+robust long-horizon search, and principled continual learning remain open research.
 
 ## Experimental requirements
 
 - Establish held-out task sets before tuning.
 - Measure success rate, calibration, sample efficiency, transfer, recovery from errors,
   and long-horizon completion.
-- Compare against a model-only baseline and ablations of memory, tools, and planning.
+- Compare against model-only baselines and ablations of memory, tools, and planning.
 - Record model versions, prompts, datasets, seeds, costs, and failures.
 - Do not treat self-reported confidence or fluent explanations as evidence of competence.
 - Keep model-generated code and policy changes sandboxed, reviewed, tested, and reversible.
+- Report contradictory evidence and negative results, not only aggregate wins.
 
 ## Next technical research questions
 
 - Which state representation best supports cross-domain transfer?
+- How can relational claims be upgraded into causal hypotheses with uncertainty and
+  intervention-based tests?
 - How should a system learn reusable skills from successful and failed episodes?
-- How can a world model represent causal uncertainty and update from interventions?
 - Which planning methods improve long-horizon reliability without unbounded search?
 - How can evaluations detect contamination and distinguish memorization from transfer?
+- How can confidence estimates be calibrated against independent task outcomes?
