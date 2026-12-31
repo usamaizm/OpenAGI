@@ -3,6 +3,7 @@
 from .core import Agent, AgentConfig, AgentResult
 from .memory import EmbeddingProvider, SemanticSQLiteMemory, SQLiteMemory
 from .planning import PlanReport, PlanStep, StepResult
+from .world_model import WorldFact, WorldModel
 
 __all__ = [
     "Agent",
@@ -14,5 +15,7 @@ __all__ = [
     "PlanStep",
     "StepResult",
     "PlanReport",
+    "WorldFact",
+    "WorldModel",
 ]
 __version__ = "0.1.0"
