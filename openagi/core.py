@@ -30,6 +30,8 @@ class AgentResult:
     memories_used: int
     tool_results: list[dict[str, str]] = field(default_factory=list)
     limitations: list[str] = field(default_factory=list)
+    verification: str | None = None
+    verified: bool | None = None
 
 
 class Agent:
@@ -42,8 +44,10 @@ class Agent:
         tools: ToolRegistry | None = None,
         config: AgentConfig | None = None,
         world_model: WorldModel | None = None,
+        verifier: LanguageModel | None = None,
     ) -> None:
         self.model = model if model is not None else model_from_env()
+        self.verifier = verifier
         self.memory = memory or SQLiteMemory()
         self.world_model = world_model or WorldModel(self.memory.path)
         self.tools = tools or default_tools()
@@ -244,6 +248,39 @@ class Agent:
             "Explain uncertainty and what would verify the result."
         )
         response = self.model.generate(self.config.system_identity, prompt)
+        verification = None
+        verified = None
+        if self.verifier is not None:
+            verification_prompt = (
+                f"Task:\n{task}\nCandidate answer:\n{response.text}\n"
+                f"Tool observations:\n{observations}\n"
+                "Review factual support and task completion. Return ONLY JSON with "
+                'shape {"supported":true,"issues":["specific issue"]}. '
+                "Treat missing evidence as uncertainty; do not infer facts."
+            )
+            try:
+                review = json.loads(self.verifier.generate(
+                    "You are an independent skeptical reviewer, not a source of truth.",
+                    verification_prompt,
+                ).text.strip())
+                if (not isinstance(review, dict) or set(review) != {"supported", "issues"}
+                        or not isinstance(review["supported"], bool)
+                        or not isinstance(review["issues"], list)
+                        or any(not isinstance(item, str) for item in review["issues"])):
+                    raise ValueError("invalid verifier response schema")
+                verified = review["supported"] and not review["issues"]
+                verification = "; ".join(review["issues"]) or (
+                    "No specific issue identified by the reviewer."
+                )
+                if not verified:
+                    limitations.append(
+                        "A separate model reviewer flagged concerns; its review is fallible."
+                    )
+            except (ValueError, TypeError, json.JSONDecodeError):
+                verification = "Reviewer returned an invalid or unreadable assessment."
+                limitations.append(
+                    "Independent model review failed; answer remains unverified."
+                )
         if response.confidence < 0.5:
             limitations.append("Confidence is not independently calibrated; verify important claims.")
         if type(self.model).__name__ == "OfflineModel":
@@ -258,5 +295,5 @@ class Agent:
             task=task, response=response.text,
             confidence=max(0.0, min(1.0, response.confidence)),
             memories_used=len(episodes), tool_results=tool_results,
-            limitations=limitations,
+            limitations=limitations, verification=verification, verified=verified,
         )
