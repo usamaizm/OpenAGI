@@ -44,11 +44,6 @@ class SQLiteMemory:
 
     def remember(self, task: str, outcome: str, metadata: dict[str, Any] | None = None) -> int:
         with self._connect() as db:
-            dimensions = db.execute(
-                "SELECT DISTINCT dimensions FROM episode_embeddings"
-            ).fetchall()
-            if dimensions and any(item["dimensions"] != len(vector) for item in dimensions):
-                raise ValueError("embedding provider returned inconsistent vector dimensions")
             cur = db.execute(
                 "INSERT INTO episodes(created_at, task, outcome, metadata) VALUES (?, ?, ?, ?)",
                 (time.time(), task, outcome, json.dumps(metadata or {}, sort_keys=True)),
@@ -143,6 +138,11 @@ class SemanticSQLiteMemory(SQLiteMemory):
     def remember(self, task: str, outcome: str, metadata: dict[str, Any] | None = None) -> int:
         vector = self._validated_vector(self.embedding_provider.embed(task + "\\n" + outcome))
         with self._connect() as db:
+            dimensions = db.execute(
+                "SELECT DISTINCT dimensions FROM episode_embeddings"
+            ).fetchall()
+            if dimensions and any(item["dimensions"] != len(vector) for item in dimensions):
+                raise ValueError("embedding provider returned inconsistent vector dimensions")
             cur = db.execute(
                 "INSERT INTO episodes(created_at, task, outcome, metadata) VALUES (?, ?, ?, ?)",
                 (time.time(), task, outcome, json.dumps(metadata or {}, sort_keys=True)),
