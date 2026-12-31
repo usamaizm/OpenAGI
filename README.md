@@ -8,7 +8,8 @@ OpenAGI is an attempt to build and evaluate an integrated cognitive architecture
 
 - A single cognitive orchestration loop: task context → model → evaluation metadata → persistent experience.
 - A provider-independent language-model interface, with an explicit offline placeholder.
-- Persistent SQLite episodic memory with a simple lexical retrieval baseline.
+- Persistent SQLite episodic memory with lexical baseline and an injectable semantic embedding adapter.
+- Held-out retrieval evaluation with precision@k, recall@k, and mean reciprocal rank.
 - An allowlisted tool registry and a restricted arithmetic tool (no arbitrary shell or code execution).
 - A CLI, packaging metadata, starter tests, and a research agenda.
 
