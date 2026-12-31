@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 
 from .memory import SQLiteMemory
 from .planning import PlanReport, PlanStep, execute_plan as execute_tool_plan
+from .world_model import WorldModel
 from .models import LanguageModel, model_from_env
 from .tools import ToolRegistry, default_tools
 
@@ -40,9 +41,11 @@ class Agent:
         memory: SQLiteMemory | None = None,
         tools: ToolRegistry | None = None,
         config: AgentConfig | None = None,
+        world_model: WorldModel | None = None,
     ) -> None:
         self.model = model if model is not None else model_from_env()
         self.memory = memory or SQLiteMemory()
+        self.world_model = world_model or WorldModel(self.memory.path)
         self.tools = tools or default_tools()
         self.config = config or AgentConfig()
         if self.config.max_tool_calls < 0:
@@ -116,6 +119,16 @@ class Agent:
             for item in lessons
         ) or "No externally validated lessons match this task."
         memory_context += "\nExternally validated lessons (prefer these over guesses):\n" + lesson_context
+        world_facts = (
+            self.world_model.recall(task, self.config.max_memory_items)
+            if self.config.memory_enabled else []
+        )
+        world_context = "\\n".join(
+            f"- {fact.subject} {fact.relation} {fact.object} "
+            f"[source: {fact.source}; confidence metadata: {fact.confidence:.2f}]"
+            for fact in world_facts
+        ) or "No relevant sourced world-state claims."
+        memory_context += "\\nSourced relational world-state claims (not ground truth):\\n" + world_context
         tool_results: list[dict[str, str]] = []
         limitations: list[str] = []
 
