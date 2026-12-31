@@ -303,3 +303,32 @@ def test_lesson_promotion_rejects_failed_mixed_or_insufficient_evidence(tmp_path
             **args, case_ids=["pass-1", "pass-2", "logic-1"]
         )
     assert memory.recall_lessons("", 10) == []
+
+
+def test_agent_comparison_reports_paired_candidate_gains_and_regressions():
+    from openagi.evaluation import evaluate_agent_comparison
+
+    reference = Agent(model=FixedModel(answer="unknown"), config=AgentConfig(max_tool_calls=0))
+    candidate = Agent(model=FixedModel(answer="42"), config=AgentConfig(max_tool_calls=0))
+    cases = [
+        EvaluationCase("math", "math task", lambda text: "42" in text, "math"),
+        EvaluationCase("logic", "logic task", lambda text: "yes" in text, "logic"),
+    ]
+
+    report = evaluate_agent_comparison(reference, candidate, cases)
+
+    assert report.improved == 1
+    assert report.regressed == 0
+    assert report.unchanged == 1
+    assert report.accuracy_delta == 0.5
+    assert report.by_capability_delta == {"logic": 0.0, "math": 1.0}
+
+
+def test_agent_comparison_rejects_mismatched_memory_policy():
+    import pytest
+    from openagi.evaluation import evaluate_agent_comparison
+
+    reference = Agent(model=FixedModel(), config=AgentConfig(memory_enabled=True))
+    candidate = Agent(model=FixedModel(), config=AgentConfig(memory_enabled=False))
+    with pytest.raises(ValueError, match="same memory-enabled policy"):
+        evaluate_agent_comparison(reference, candidate, [])
