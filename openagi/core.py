@@ -5,7 +5,7 @@ import json
 from dataclasses import dataclass, field
 
 from .memory import SQLiteMemory
-from .planning import PlanReport, PlanStep, execute_plan as execute_tool_plan
+from .planning import PlanReport, PlanStep, execute_plan as execute_tool_plan, validate_plan
 from .world_model import WorldModel
 from .models import LanguageModel, model_from_env
 from .tools import ToolRegistry, default_tools
@@ -78,6 +78,54 @@ class Agent:
         if not isinstance(name, str) or not isinstance(argument, str):
             return {"tool": None, "argument": ""}
         return {"tool": name, "argument": argument}
+
+    def propose_plan(self, task: str, *, max_steps: int = 16) -> tuple[PlanStep, ...]:
+        """Ask the model for a structured plan, then validate it without executing."""
+        task = task.strip()
+        if not task:
+            raise ValueError("Task must not be empty")
+        if max_steps < 1:
+            raise ValueError("max_steps must be positive")
+        available = self.tools.describe()
+        system = (
+            self.config.system_identity
+            + " Produce ONLY JSON with shape "
+            + '{"steps":[{"id":"step-id","tool":"allowlisted-name",'
+            + '"argument":"string","depends_on":["earlier-step-id"]}]} . '
+            + "Use only listed tools. Use an empty steps array when no tool is needed. "
+            + "Do not include markdown or extra keys."
+        )
+        prompt = (
+            f"Task: {task}\nMaximum steps: {max_steps}\n"
+            f"Allowlisted tools: {json.dumps(available, sort_keys=True)}"
+        )
+        raw = self.model.generate(system, prompt).text.strip()
+        try:
+            payload = json.loads(raw)
+        except json.JSONDecodeError as exc:
+            raise ValueError("model returned invalid plan JSON") from exc
+        if not isinstance(payload, dict) or set(payload) != {"steps"}:
+            raise ValueError("plan response must contain only a steps array")
+        if not isinstance(payload["steps"], list):
+            raise ValueError("plan steps must be an array")
+        known_tools = {item["name"] for item in available}
+        steps = []
+        for item in payload["steps"]:
+            if not isinstance(item, dict) or set(item) != {
+                "id", "tool", "argument", "depends_on"
+            }:
+                raise ValueError("each proposed step must contain id, tool, argument, and depends_on")
+            if not isinstance(item["depends_on"], list):
+                raise ValueError("step dependencies must be an array")
+            if item["tool"] not in known_tools:
+                raise ValueError(f"proposed tool is not allowlisted: {item['tool']}")
+            steps.append(PlanStep(
+                step_id=item["id"],
+                tool=item["tool"],
+                argument=item["argument"],
+                depends_on=tuple(item["depends_on"]),
+            ))
+        return validate_plan(steps, max_steps=max_steps)
 
     def run_plan(
         self, steps: list[PlanStep] | tuple[PlanStep, ...], *,
