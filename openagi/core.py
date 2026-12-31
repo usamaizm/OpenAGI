@@ -88,6 +88,18 @@ class Agent:
             f"- Previous task: {e['task']}\n  Outcome: {e['outcome'][:500]}"
             for e in episodes
         ) or "No relevant prior episodes."
+        prior_observations = (
+            self.memory.recall_observations(task, self.config.max_memory_items)
+            if self.config.memory_enabled and hasattr(self.memory, "recall_observations")
+            else []
+        )
+        observation_context = "\n".join(
+            f"- Prior observation from tool {item['tool']} "
+            f"({item['argument']}): {item['observation'][:500]} "
+            f"[source episode {item['id']}]"
+            for item in prior_observations
+        ) or "No prior environment observations."
+        memory_context += "\nPrior sourced observations (verify before relying):\n" + observation_context
         tool_results: list[dict[str, str]] = []
         limitations: list[str] = []
 
@@ -118,6 +130,13 @@ class Agent:
             tool_results.append({
                 "name": plan["tool"], "argument": plan["argument"], "result": output,
             })
+            if (self.config.memory_enabled and record_experience
+                    and hasattr(self.memory, "record_observation")):
+                self.memory.record_observation(
+                    task=task, tool=plan["tool"], argument=plan["argument"],
+                    observation=output,
+                    metadata={"status": "tool_returned", "source": "allowlisted_tool"},
+                )
             memory_context += (
                 f"\nTool observation ({plan['tool']}): {output[:1000]}"
             )
