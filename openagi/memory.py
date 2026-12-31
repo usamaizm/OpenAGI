@@ -42,6 +42,62 @@ class SQLiteMemory:
         db.execute("PRAGMA foreign_keys = ON")
         return db
 
+    def record_observation(
+        self, *, task: str, tool: str, argument: str, observation: str,
+        metadata: dict[str, Any] | None = None,
+    ) -> int:
+        """Persist a sourced environment observation separately from agent conclusions."""
+        if not all(isinstance(value, str) and value.strip()
+                   for value in (task, tool, observation)):
+            raise ValueError("task, tool, and observation must be non-empty strings")
+        with self._connect() as db:
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS observations (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    created_at REAL NOT NULL,
+                    task TEXT NOT NULL,
+                    tool TEXT NOT NULL,
+                    argument TEXT NOT NULL,
+                    observation TEXT NOT NULL,
+                    metadata TEXT NOT NULL DEFAULT '{}'
+                )
+            """)
+            cur = db.execute(
+                """INSERT INTO observations
+                   (created_at, task, tool, argument, observation, metadata)
+                   VALUES (?, ?, ?, ?, ?, ?)""",
+                (time.time(), task, tool, argument, observation,
+                 json.dumps(metadata or {}, sort_keys=True)),
+            )
+            return int(cur.lastrowid)
+
+    def recall_observations(self, query: str = "", limit: int = 8) -> list[dict[str, Any]]:
+        """Retrieve prior tool observations with provenance, never as verified facts."""
+        if limit <= 0:
+            return []
+        terms = set(_TOKEN.findall(query.lower()))
+        with self._connect() as db:
+            exists = db.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='observations'"
+            ).fetchone()
+            if not exists:
+                return []
+            rows = db.execute(
+                """SELECT id, created_at, task, tool, argument, observation, metadata
+                   FROM observations ORDER BY id DESC"""
+            ).fetchall()
+        if not terms:
+            return [dict(row) for row in rows[:limit]]
+        ranked = []
+        for row in rows:
+            text = " ".join(str(row[key]) for key in
+                            ("task", "tool", "argument", "observation"))
+            score = len(terms & set(_TOKEN.findall(text.lower())))
+            if score:
+                ranked.append((score, row["id"], dict(row)))
+        ranked.sort(key=lambda item: (item[0], item[1]), reverse=True)
+        return [item[2] for item in ranked[:limit]]
+
     def remember(self, task: str, outcome: str, metadata: dict[str, Any] | None = None) -> int:
         with self._connect() as db:
             cur = db.execute(
