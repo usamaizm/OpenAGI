@@ -28,6 +28,8 @@ class StepResult:
     status: str
     output: str = ""
     error: str = ""
+    tool: str = ""
+    argument: str = ""
 
 
 @dataclass(frozen=True)
@@ -55,8 +57,13 @@ def validate_plan(steps: Iterable[PlanStep], *, max_steps: int = 16) -> tuple[Pl
     for step in fixed:
         if not isinstance(step, PlanStep):
             raise ValueError("plans must contain PlanStep values")
-        if not step.step_id.strip() or not step.tool.strip():
-            raise ValueError("each plan step needs a non-empty id and tool")
+        if (not isinstance(step.step_id, str) or not step.step_id.strip()
+                or not isinstance(step.tool, str) or not step.tool.strip()):
+            raise ValueError("each plan step needs a non-empty string id and tool")
+        if not isinstance(step.depends_on, tuple) or any(
+            not isinstance(dep, str) or not dep.strip() for dep in step.depends_on
+        ):
+            raise ValueError("dependencies must be a tuple of non-empty step IDs")
         if not isinstance(step.argument, str):
             raise ValueError("step arguments must be strings")
         if step.step_id in by_id:
@@ -118,6 +125,7 @@ def execute_plan(
                 completed[step.step_id] = StepResult(
                     step.step_id, "skipped",
                     error=f"blocked by failed dependencies: {failed_dependencies}",
+                    tool=step.tool,
                 )
                 continue
 
@@ -128,7 +136,8 @@ def execute_plan(
             action = (step.tool, argument)
             if action in attempted:
                 completed[step.step_id] = StepResult(
-                    step.step_id, "skipped", error="duplicate tool action suppressed"
+                    step.step_id, "skipped", error="duplicate tool action suppressed",
+                    tool=step.tool, argument=argument
                 )
                 continue
             attempted.add(action)
@@ -136,11 +145,13 @@ def execute_plan(
                 output = registry.execute(step.tool, argument)
             except Exception as exc:
                 completed[step.step_id] = StepResult(
-                    step.step_id, "failed", error=f"{type(exc).__name__}: {exc}"
+                    step.step_id, "failed", error=f"{type(exc).__name__}: {exc}",
+                    tool=step.tool, argument=argument
                 )
             else:
                 completed[step.step_id] = StepResult(
-                    step.step_id, "succeeded", output=output
+                    step.step_id, "succeeded", output=output,
+                    tool=step.tool, argument=argument
                 )
         if not progress:
             # validate_plan should make this unreachable; retain a defensive guard.
