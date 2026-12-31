@@ -105,12 +105,12 @@ class Agent:
             if self.config.memory_enabled and hasattr(self.memory, "recall_lessons")
             else []
         )
-        lesson_context = "\\n".join(
+        lesson_context = "\n".join(
             f"- Validated lesson for {item['capability']}: {item['lesson']} "
             f"(evidence: {item['evidence']}; validated by: {item['source']})"
             for item in lessons
         ) or "No externally validated lessons match this task."
-        memory_context += "\\nExternally validated lessons (prefer these over guesses):\\n" + lesson_context
+        memory_context += "\nExternally validated lessons (prefer these over guesses):\n" + lesson_context
         tool_results: list[dict[str, str]] = []
         limitations: list[str] = []
 
