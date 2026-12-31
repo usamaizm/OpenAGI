@@ -79,9 +79,21 @@ class Agent:
             return {"tool": None, "argument": ""}
         return {"tool": name, "argument": argument}
 
-    def run_plan(self, steps: list[PlanStep] | tuple[PlanStep, ...], *, max_steps: int = 16) -> PlanReport:
-        """Execute a validated dependency-aware plan using this agent's allowlisted tools."""
-        return execute_tool_plan(self.tools, steps, max_steps=max_steps)
+    def run_plan(
+        self, steps: list[PlanStep] | tuple[PlanStep, ...], *,
+        max_steps: int = 16, record_experience: bool = True,
+    ) -> PlanReport:
+        """Execute a validated plan and persist successful tool observations."""
+        report = execute_tool_plan(self.tools, steps, max_steps=max_steps)
+        if self.config.memory_enabled and record_experience and hasattr(self.memory, "record_observation"):
+            for result in report.results:
+                if result.status == "succeeded":
+                    self.memory.record_observation(
+                        task="structured plan", tool=result.tool,
+                        argument=result.argument, observation=result.output,
+                        metadata={"status": result.status, "plan_step": result.step_id},
+                    )
+        return report
 
     def run(self, task: str, *, record_experience: bool = True) -> AgentResult:
         task = task.strip()
