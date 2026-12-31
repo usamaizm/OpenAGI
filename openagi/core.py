@@ -100,6 +100,17 @@ class Agent:
             for item in prior_observations
         ) or "No prior environment observations."
         memory_context += "\nPrior sourced observations (verify before relying):\n" + observation_context
+        lessons = (
+            self.memory.recall_lessons(task, self.config.max_memory_items)
+            if self.config.memory_enabled and hasattr(self.memory, "recall_lessons")
+            else []
+        )
+        lesson_context = "\\n".join(
+            f"- Validated lesson for {item['capability']}: {item['lesson']} "
+            f"(evidence: {item['evidence']}; validated by: {item['source']})"
+            for item in lessons
+        ) or "No externally validated lessons match this task."
+        memory_context += "\\nExternally validated lessons (prefer these over guesses):\\n" + lesson_context
         tool_results: list[dict[str, str]] = []
         limitations: list[str] = []
 
