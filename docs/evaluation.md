@@ -47,3 +47,21 @@ can be wrong, and performance can fail to transfer to unfamiliar tasks. A
 credible generality claim requires broad, contamination-resistant evaluations
 across domains, adaptation to novel tasks, robust long-horizon behavior, and
 independent replication.
+
+
+## Paired memory-ablation helper
+
+Use `evaluate_memory_ablation(memory_agent, no_memory_agent, cases)` to run
+the same fixed cases in both conditions and obtain paired counts:
+
+- `improved`: cases passed only with memory enabled;
+- `regressed`: cases passed only with memory disabled;
+- `unchanged`: cases with the same pass/fail outcome;
+- `accuracy_delta`: memory-on accuracy minus memory-off accuracy.
+
+Construct the agents with separate memory stores, seed only the memory-enabled
+agent before evaluation, and keep model, prompts, tools, and configuration
+otherwise identical. The helper rejects shared stores, incorrect memory
+settings, and duplicate case IDs. These descriptive counts are not a
+significance test; report sample size and replicate across independently
+designed task sets before drawing conclusions.
