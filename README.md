@@ -14,9 +14,10 @@ OpenAGI is an attempt to build and evaluate an integrated cognitive architecture
 - Evidence-gated lesson promotion from multiple externally graded benchmark cases, with grader and case provenance.
 - Held-out retrieval evaluation with precision@k, recall@k, and mean reciprocal rank.
 - An allowlisted tool registry and a restricted arithmetic tool (no arbitrary shell or code execution).
+- A bounded dependency-aware plan executor with DAG validation, explicit output handoffs, duplicate suppression, and failed-step isolation.
 - A CLI, packaging metadata, starter tests, and a research agenda.
 
-Validated lessons must be explicitly marked as validated by an external grader or human; the agent cannot promote its own guesses into trusted skills. Evaluation runs remain read-only with respect to experience and observation memory.\n\nThe implementation is deliberately transparent about its limits. The offline model is not an intelligent model, lexical memory is not semantic memory, and the current agent does not yet implement a learned world model, continual parameter learning, robust autonomous planning, or multimodal perception.
+Validated lessons must be explicitly marked as validated by an external grader or human; the agent cannot promote its own guesses into trusted skills. Evaluation runs remain read-only with respect to experience and observation memory.\n\nThe implementation is deliberately transparent about its limits. The offline model is not an intelligent model, lexical memory is not semantic memory, and the current agent does not yet implement a learned world model, continual parameter learning, model-generated plan synthesis, robust autonomous planning, or multimodal perception.
 
 ## Install
 
@@ -48,7 +49,7 @@ pytest
 4. Keep autonomous actions permissioned and bounded.
 5. Sandbox, test, review, and make reversible any model-proposed code or policy changes.
 
-See [docs/learning_loop.md](docs/learning_loop.md) for the evidence-gated skill promotion protocol, and [docs/research_agenda.md](docs/research_agenda.md) for the research hypotheses and experimental requirements.
+See [docs/planning.md](docs/planning.md) for bounded multi-step execution. See [docs/learning_loop.md](docs/learning_loop.md) for the evidence-gated skill promotion protocol, and [docs/research_agenda.md](docs/research_agenda.md) for the research hypotheses and experimental requirements.
 
 ## Status
 
