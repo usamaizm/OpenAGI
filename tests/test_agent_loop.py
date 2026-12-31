@@ -150,3 +150,25 @@ def test_evaluation_does_not_write_tool_observations(tmp_path):
     agent.run("held out task", record_experience=False)
 
     assert memory.recall_observations("held out task") == []
+
+
+def test_agent_uses_only_externally_validated_relevant_lessons(tmp_path):
+    memory = SQLiteMemory(tmp_path / "lesson-context.sqlite3")
+    memory.record_lesson(
+        capability="arithmetic",
+        lesson="Check units before multiplying quantities.",
+        evidence="Passed held-out dimensional analysis cases.",
+        source="independent-grader-v1",
+        validated=True,
+    )
+    model = ScriptedModel(["I will check units first."])
+    agent = Agent(
+        model=model, memory=memory,
+        config=AgentConfig(max_tool_calls=0),
+    )
+
+    agent.run("Calculate a distance from speed and time")
+
+    prompt = model.calls[-1][1]
+    assert "Check units before multiplying quantities." in prompt
+    assert "independent-grader-v1" in prompt
