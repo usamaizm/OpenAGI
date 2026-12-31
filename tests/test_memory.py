@@ -96,3 +96,45 @@ def test_semantic_memory_rolls_back_episode_when_embedding_insert_fails(tmp_path
 
     # The episode and its vector share one transaction: neither may survive alone.
     assert memory.recall("", 10) == []
+
+
+def test_semantic_memory_backfills_episodes_from_lexical_memory(tmp_path):
+    from openagi.memory import SemanticSQLiteMemory
+
+    path = tmp_path / "upgrade.sqlite3"
+    lexical = SQLiteMemory(path)
+    lexical.remember("Car maintenance", "Rotate the tires")
+    lexical.remember("Dinner recipe", "Prepare vegetable soup")
+
+    semantic = SemanticSQLiteMemory(path, embedding_provider=TinySemanticEmbedder())
+
+    assert [item["task"] for item in semantic.recall("automobile repair")] == [
+        "Car maintenance"
+    ]
+    assert [item["task"] for item in semantic.recall("dinner soup")] == [
+        "Dinner recipe"
+    ]
+
+
+def test_semantic_memory_backfill_is_atomic_when_provider_fails(tmp_path):
+    import pytest
+    from openagi.memory import SemanticSQLiteMemory
+
+    class FailingEmbedder:
+        def embed(self, text):
+            if "Dinner" in text:
+                raise RuntimeError("embedding service unavailable")
+            return [1.0, 0.0]
+
+    path = tmp_path / "failed-upgrade.sqlite3"
+    lexical = SQLiteMemory(path)
+    lexical.remember("Car maintenance", "Rotate the tires")
+    lexical.remember("Dinner recipe", "Prepare vegetable soup")
+
+    with pytest.raises(RuntimeError, match="embedding service unavailable"):
+        SemanticSQLiteMemory(path, embedding_provider=FailingEmbedder())
+
+    # The table may exist, but no partial vector backfill is committed.
+    import sqlite3
+    with sqlite3.connect(path) as db:
+        assert db.execute("SELECT COUNT(*) FROM episode_embeddings").fetchone()[0] == 0
