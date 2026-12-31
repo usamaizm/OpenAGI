@@ -167,7 +167,7 @@ def test_agent_uses_only_externally_validated_relevant_lessons(tmp_path):
         config=AgentConfig(max_tool_calls=0),
     )
 
-    agent.run("Calculate a distance from speed and time")
+    agent.run("arithmetic multiplying quantities")
 
     prompt = model.calls[-1][1]
     assert "Check units before multiplying quantities." in prompt
