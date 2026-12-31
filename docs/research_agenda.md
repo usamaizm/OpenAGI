@@ -10,6 +10,7 @@ specification; this repository makes no claim that its current implementation is
 
 The repository now contains several connected, testable research lanes:
 
+- **Metacognitive review:** an optional separately configured reviewer checks answer support and task completion, reports concrete concerns, and fails closed to an unverified status on malformed review output. A second model is not an independent source of truth.
 - **Orchestration and action:** a bounded model-driven agent loop with an allowlisted
   tool registry, model-proposed structured plans, DAG validation, dependency-aware
   execution, duplicate suppression, and failure isolation.
@@ -40,7 +41,9 @@ A useful research system needs a closed cognitive cycle:
 5. **Action** — use a narrow, permissioned tool interface.
 6. **Evaluation** — compare outcomes with predictions and task criteria.
 7. **Memory and learning** — retain episodes and update strategies based on measured feedback.
-8. **Metacognition** — estimate uncertainty, detect failure, and request evidence.
+8. **Metacognition** — estimate uncertainty, detect failure, request evidence, and subject outputs to skeptical review.
+
+The optional reviewer currently critiques final text against the task and recorded tool observations. It does not verify facts against external reality, guarantee independence when both models share weaknesses, or automatically repair a flawed answer. Those require grounded evidence sources and measured reviewer reliability.
 
 The current code implements parts of task orchestration, relational state, tool
 execution, memory, and evaluation. Predictive world modeling, multimodal perception,
