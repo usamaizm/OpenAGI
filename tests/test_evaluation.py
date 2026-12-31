@@ -172,3 +172,19 @@ def test_paired_memory_ablation_rejects_shared_memory_and_duplicate_ids(tmp_path
     ]
     with pytest.raises(ValueError, match="unique"):
         evaluate_memory_ablation(memory_agent, no_memory_agent, duplicate_cases)
+
+
+def test_paired_memory_ablation_rejects_distinct_objects_for_same_database(tmp_path):
+    path = tmp_path / "same.sqlite3"
+    memory_agent = Agent(
+        model=FixedModel(), memory=SQLiteMemory(path),
+        config=AgentConfig(memory_enabled=True, max_tool_calls=0),
+    )
+    no_memory_agent = Agent(
+        model=FixedModel(), memory=SQLiteMemory(path),
+        config=AgentConfig(memory_enabled=False, max_tool_calls=0),
+    )
+
+    import pytest
+    with pytest.raises(ValueError, match="different memory database paths"):
+        evaluate_memory_ablation(memory_agent, no_memory_agent, [])
