@@ -11,6 +11,7 @@ OpenAGI is an attempt to build and evaluate an integrated cognitive architecture
 - Persistent SQLite episodic memory with lexical baseline and an injectable semantic embedding adapter.
 - Provenance-preserving storage and retrieval of tool observations.
 - A separate validated-lesson store that rejects unverified self-reflections and feeds externally verified strategies back into later runs.
+- Evidence-gated lesson promotion from multiple externally graded benchmark cases, with grader and case provenance.
 - Held-out retrieval evaluation with precision@k, recall@k, and mean reciprocal rank.
 - An allowlisted tool registry and a restricted arithmetic tool (no arbitrary shell or code execution).
 - A CLI, packaging metadata, starter tests, and a research agenda.
@@ -47,7 +48,7 @@ pytest
 4. Keep autonomous actions permissioned and bounded.
 5. Sandbox, test, review, and make reversible any model-proposed code or policy changes.
 
-See [docs/research_agenda.md](docs/research_agenda.md) for the research hypotheses and experimental requirements.
+See [docs/learning_loop.md](docs/learning_loop.md) for the evidence-gated skill promotion protocol, and [docs/research_agenda.md](docs/research_agenda.md) for the research hypotheses and experimental requirements.
 
 ## Status
 
