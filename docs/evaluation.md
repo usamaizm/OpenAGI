@@ -9,7 +9,24 @@ independent graders.
 The `openagi.evaluation` module accepts an agent and a collection of
 `EvaluationCase` objects. Each case has a stable ID, task, capability label,
 and grader function. The report includes overall accuracy, per-capability
-accuracy, mean reported confidence, and a Brier-style confidence error.
+accuracy, mean reported confidence, a Brier-style confidence error, and the
+number of retrieved memory episodes for each case.
+
+## Memory ablation
+
+Set `AgentConfig(memory_enabled=False)` to disable both memory retrieval and
+memory writes. This provides a clean no-memory condition for comparisons.
+Run the same fixed cases with the same model, prompts, tools, and grading
+criteria in both conditions; use separate fresh memory databases and control
+the order of runs where possible. Compare paired case outcomes, not only
+aggregate accuracy. The `memories_used` field records exposure to retrieved
+episodes, not whether the model actually used them.
+
+A valid memory experiment must seed the memory condition with prior experience
+that is available before held-out transfer tasks. Do not seed it with answers
+to evaluation items. Keep the held-out tasks and graders fixed across both
+conditions. A gain on this benchmark would support only the tested transfer
+claim, not general learning or AGI.
 
 ## Experimental discipline
 
