@@ -204,9 +204,9 @@ def evaluate_agent_comparison(
     comparison does not silently become a memory-access comparison. Their
     stores may be shared because evaluate() never writes experience.
     """
-    if bootstrap_samples < 100:
-        raise ValueError("bootstrap_samples must be at least 100")
-    if not isinstance(seed, int):
+    if isinstance(bootstrap_samples, bool) or not isinstance(bootstrap_samples, int) or bootstrap_samples < 100:
+        raise ValueError("bootstrap_samples must be an integer of at least 100")
+    if isinstance(seed, bool) or not isinstance(seed, int):
         raise ValueError("seed must be an integer")
     if reference_agent.config.memory_enabled != candidate_agent.config.memory_enabled:
         raise ValueError("agents must use the same memory-enabled policy")
