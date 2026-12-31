@@ -89,6 +89,9 @@ class SemanticSQLiteMemory(SQLiteMemory):
         self.embedding_provider = embedding_provider
         super().__init__(path)
         with self._connect() as db:
+            # Explicitly begin before DDL: sqlite3's connection context manager
+            # otherwise may not start a transaction until the first DML write.
+            db.execute("BEGIN")
             db.execute("""
                 CREATE TABLE IF NOT EXISTS episode_embeddings (
                     episode_id INTEGER PRIMARY KEY REFERENCES episodes(id) ON DELETE CASCADE,
