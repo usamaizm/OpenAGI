@@ -115,3 +115,15 @@ to memory.
 This is a descriptive paired comparison, not a significance test. Use enough
 pre-registered cases, repeat across seeds where applicable, and report
 uncertainty intervals before claiming a reliable improvement.
+
+
+## Paired agent comparison uncertainty
+
+`evaluate_agent_comparison` also computes a deterministic, paired bootstrap
+95% interval for the candidate-minus-reference accuracy delta. Each bootstrap
+replicate resamples case-level paired correctness differences, preserving the
+comparison structure. Set `bootstrap_samples` (minimum 100) and `seed` to make
+the procedure reproducible. Empty benchmarks return no interval. This interval
+is descriptive and can be unstable on small or unrepresentative case sets; it
+does not correct for benchmark contamination, grader bias, or repeated tuning
+against the same held-out set.
