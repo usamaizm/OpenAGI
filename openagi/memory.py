@@ -1,15 +1,24 @@
-"""Small persistent episodic memory backed by SQLite."""
+"""SQLite episodic memory with lexical and optional embedding retrieval."""
 from __future__ import annotations
 
 import json
+import math
 import re
 import sqlite3
 import time
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol, Sequence
 
 
 _TOKEN = re.compile(r"[a-z0-9]+")
+
+
+class EmbeddingProvider(Protocol):
+    """Small adapter contract; implementations may use local or hosted models."""
+
+    def embed(self, text: str) -> Sequence[float]:
+        """Return a finite, non-empty vector for text."""
+        ...
 
 
 class SQLiteMemory:
@@ -41,13 +50,7 @@ class SQLiteMemory:
             return int(cur.lastrowid)
 
     def recall(self, query: str = "", limit: int = 8) -> list[dict[str, Any]]:
-        """Return recent episodes for an empty query, otherwise lexical matches.
-
-        This intentionally remains a transparent lexical baseline, not semantic
-        memory. Unlike the original implementation, unrelated zero-score
-        episodes are excluded and older matching episodes are not hidden by a
-        fixed recent-row candidate window.
-        """
+        """Return recent episodes for an empty query, otherwise lexical matches."""
         if limit <= 0:
             return []
         terms = set(_TOKEN.findall(query.lower()))
@@ -67,3 +70,84 @@ class SQLiteMemory:
                 scored.append((score, row["id"], dict(row)))
         scored.sort(key=lambda item: (item[0], item[1]), reverse=True)
         return [item[2] for item in scored[:limit]]
+
+
+class SemanticSQLiteMemory(SQLiteMemory):
+    """SQLite episodic memory ranked by cosine similarity from an injected embedder.
+
+    Embeddings are computed once when an episode is stored. No model, network,
+    or third-party package is selected implicitly; callers provide the adapter.
+    """
+
+    def __init__(
+        self,
+        path: str | Path = "openagi_memory.sqlite3",
+        *,
+        embedding_provider: EmbeddingProvider,
+    ) -> None:
+        self.embedding_provider = embedding_provider
+        super().__init__(path)
+        with self._connect() as db:
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS episode_embeddings (
+                    episode_id INTEGER PRIMARY KEY REFERENCES episodes(id) ON DELETE CASCADE,
+                    vector TEXT NOT NULL,
+                    dimensions INTEGER NOT NULL
+                )
+            """)
+
+    @staticmethod
+    def _validated_vector(values: Sequence[float]) -> list[float]:
+        vector = [float(value) for value in values]
+        if not vector or any(not math.isfinite(value) for value in vector):
+            raise ValueError("embeddings must be non-empty and contain only finite values")
+        if not any(vector):
+            raise ValueError("zero-vector embeddings cannot be ranked by cosine similarity")
+        return vector
+
+    def remember(self, task: str, outcome: str, metadata: dict[str, Any] | None = None) -> int:
+        vector = self._validated_vector(self.embedding_provider.embed(task + "\\n" + outcome))
+        episode_id = super().remember(task, outcome, metadata)
+        try:
+            with self._connect() as db:
+                db.execute(
+                    "INSERT INTO episode_embeddings(episode_id, vector, dimensions) VALUES (?, ?, ?)",
+                    (episode_id, json.dumps(vector), len(vector)),
+                )
+        except Exception:
+            with self._connect() as db:
+                db.execute("DELETE FROM episodes WHERE id = ?", (episode_id,))
+            raise
+        return episode_id
+
+    def recall(self, query: str = "", limit: int = 8) -> list[dict[str, Any]]:
+        if limit <= 0:
+            return []
+        if not query.strip():
+            return super().recall(query, limit)
+        query_vector = self._validated_vector(self.embedding_provider.embed(query))
+        with self._connect() as db:
+            rows = db.execute("""
+                SELECT e.id, e.created_at, e.task, e.outcome, e.metadata,
+                       v.vector, v.dimensions
+                FROM episodes AS e
+                JOIN episode_embeddings AS v ON v.episode_id = e.id
+                ORDER BY e.id DESC
+            """).fetchall()
+
+        ranked: list[tuple[float, int, dict[str, Any]]] = []
+        query_norm = math.sqrt(sum(value * value for value in query_vector))
+        for row in rows:
+            if row["dimensions"] != len(query_vector):
+                raise ValueError(
+                    f"embedding dimension mismatch: query has {len(query_vector)}, "
+                    f"stored episode {row['id']} has {row['dimensions']}"
+                )
+            vector = json.loads(row["vector"])
+            norm = math.sqrt(sum(value * value for value in vector))
+            similarity = sum(a * b for a, b in zip(query_vector, vector)) / (query_norm * norm)
+            ranked.append((similarity, row["id"], {
+                key: row[key] for key in ("id", "created_at", "task", "outcome", "metadata")
+            }))
+        ranked.sort(key=lambda item: (item[0], item[1]), reverse=True)
+        return [item[2] for item in ranked[:limit] if item[0] > 0.0]
