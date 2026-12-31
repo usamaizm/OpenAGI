@@ -157,3 +157,74 @@ def evaluate_memory_ablation(
         unchanged=unchanged,
         accuracy_delta=with_memory.accuracy - without_memory.accuracy,
     )
+
+
+@dataclass(frozen=True)
+class RetrievalCase:
+    """A query and the IDs of episodes judged relevant before evaluation."""
+
+    case_id: str
+    query: str
+    relevant_episode_ids: frozenset[int]
+
+
+@dataclass(frozen=True)
+class RetrievalCaseResult:
+    case_id: str
+    retrieved_episode_ids: tuple[int, ...]
+    precision_at_k: float
+    recall_at_k: float
+    reciprocal_rank: float
+
+
+@dataclass(frozen=True)
+class RetrievalReport:
+    total: int
+    k: int
+    mean_precision_at_k: float
+    mean_recall_at_k: float
+    mean_reciprocal_rank: float
+    cases: tuple[RetrievalCaseResult, ...]
+
+
+def evaluate_retrieval(memory, cases: Iterable[RetrievalCase], *, k: int = 5) -> RetrievalReport:
+    """Score a memory retriever against pre-labelled relevant episode IDs.
+
+    Precision uses k as its denominator, including when fewer than k items
+    are returned. Recall is the fraction of all labelled relevant episodes
+    found in the first k results. MRR uses the rank of the first relevant hit.
+    """
+    if k <= 0:
+        raise ValueError("k must be positive")
+    fixed_cases = tuple(cases)
+    ids = [case.case_id for case in fixed_cases]
+    if len(ids) != len(set(ids)):
+        raise ValueError("Retrieval case IDs must be unique")
+
+    results: list[RetrievalCaseResult] = []
+    for case in fixed_cases:
+        if not case.case_id.strip() or not case.query.strip():
+            raise ValueError("Each retrieval case needs a non-empty id and query")
+        if not case.relevant_episode_ids:
+            raise ValueError("Each retrieval case needs at least one relevant episode ID")
+        retrieved = memory.recall(case.query, k)
+        retrieved_ids = tuple(int(item["id"]) for item in retrieved[:k])
+        hits = [index for index, episode_id in enumerate(retrieved_ids, start=1)
+                if episode_id in case.relevant_episode_ids]
+        results.append(RetrievalCaseResult(
+            case_id=case.case_id,
+            retrieved_episode_ids=retrieved_ids,
+            precision_at_k=len(hits) / k,
+            recall_at_k=len(hits) / len(case.relevant_episode_ids),
+            reciprocal_rank=1.0 / hits[0] if hits else 0.0,
+        ))
+
+    total = len(results)
+    return RetrievalReport(
+        total=total,
+        k=k,
+        mean_precision_at_k=(sum(item.precision_at_k for item in results) / total if total else 0.0),
+        mean_recall_at_k=(sum(item.recall_at_k for item in results) / total if total else 0.0),
+        mean_reciprocal_rank=(sum(item.reciprocal_rank for item in results) / total if total else 0.0),
+        cases=tuple(results),
+    )
