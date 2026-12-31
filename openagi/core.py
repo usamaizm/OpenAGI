@@ -75,7 +75,7 @@ class Agent:
             return {"tool": None, "argument": ""}
         return {"tool": name, "argument": argument}
 
-    def run(self, task: str) -> AgentResult:
+    def run(self, task: str, *, record_experience: bool = True) -> AgentResult:
         task = task.strip()
         if not task:
             raise ValueError("Task must not be empty")
@@ -131,7 +131,7 @@ class Agent:
             limitations.append("Confidence is not independently calibrated; verify important claims.")
         if type(self.model).__name__ == "OfflineModel":
             limitations.append("OfflineModel is a placeholder baseline, not a capable reasoning model.")
-        if self.config.memory_enabled:
+        if self.config.memory_enabled and record_experience:
             self.memory.remember(
                 task, response.text,
                 {"confidence": response.confidence, "model": type(self.model).__name__,
