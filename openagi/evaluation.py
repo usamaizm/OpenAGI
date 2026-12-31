@@ -167,6 +167,73 @@ def evaluate_memory_ablation(
 
 
 @dataclass(frozen=True)
+class AgentComparisonReport:
+    """Paired candidate-versus-reference results on identical benchmark cases."""
+
+    reference: EvaluationReport
+    candidate: EvaluationReport
+    improved: int
+    regressed: int
+    unchanged: int
+    accuracy_delta: float
+    by_capability_delta: dict[str, float]
+
+
+def evaluate_agent_comparison(
+    reference_agent: Agent,
+    candidate_agent: Agent,
+    cases: Iterable[EvaluationCase],
+) -> AgentComparisonReport:
+    """Compare two agents on the same read-only benchmark cases.
+
+    Both agents must expose the same memory policy so a model/architecture
+    comparison does not silently become a memory-access comparison. Their
+    stores may be shared because evaluate() never writes experience.
+    """
+    if reference_agent.config.memory_enabled != candidate_agent.config.memory_enabled:
+        raise ValueError("agents must use the same memory-enabled policy")
+    if reference_agent.config.max_memory_items != candidate_agent.config.max_memory_items:
+        raise ValueError("agents must use the same memory retrieval limit")
+    fixed_cases = tuple(cases)
+    ids = [case.case_id for case in fixed_cases]
+    if len(ids) != len(set(ids)):
+        raise ValueError("Evaluation case IDs must be unique for paired comparison")
+
+    reference = evaluate(reference_agent, fixed_cases)
+    candidate = evaluate(candidate_agent, fixed_cases)
+    reference_by_id = {case.case_id: case for case in reference.cases}
+    candidate_by_id = {case.case_id: case for case in candidate.cases}
+    improved = regressed = unchanged = 0
+    for case_id in ids:
+        before = reference_by_id[case_id].passed
+        after = candidate_by_id[case_id].passed
+        if after and not before:
+            improved += 1
+        elif before and not after:
+            regressed += 1
+        else:
+            unchanged += 1
+
+    capabilities = set(reference.by_capability) | set(candidate.by_capability)
+    deltas = {
+        capability: (
+            float(candidate.by_capability.get(capability, {}).get("accuracy", 0.0))
+            - float(reference.by_capability.get(capability, {}).get("accuracy", 0.0))
+        )
+        for capability in sorted(capabilities)
+    }
+    return AgentComparisonReport(
+        reference=reference,
+        candidate=candidate,
+        improved=improved,
+        regressed=regressed,
+        unchanged=unchanged,
+        accuracy_delta=candidate.accuracy - reference.accuracy,
+        by_capability_delta=deltas,
+    )
+
+
+@dataclass(frozen=True)
 class RetrievalCase:
     """A query and the IDs of episodes judged relevant before evaluation."""
 
