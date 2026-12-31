@@ -72,3 +72,21 @@ def test_agent_does_not_execute_unregistered_tool(tmp_path):
     )
     result = agent.run("Try a tool")
     assert result.tool_results[0]["result"].startswith("Tool error:")
+
+
+def test_memory_ablation_neither_reads_nor_writes_memory(tmp_path):
+    memory = SQLiteMemory(tmp_path / "memory.sqlite3")
+    memory.remember("prior task", "private prior result")
+    model = ScriptedModel(["Memory-free answer."])
+    agent = Agent(
+        model=model,
+        memory=memory,
+        config=AgentConfig(memory_enabled=False, max_tool_calls=0),
+    )
+
+    result = agent.run("new task")
+
+    assert result.memories_used == 0
+    assert "private prior result" not in model.calls[-1][1]
+    assert memory.recall("prior task", 10)[0]["outcome"] == "private prior result"
+    assert memory.recall("new task", 10) == []
