@@ -127,6 +127,8 @@ def evaluate_memory_ablation(
         raise ValueError("no_memory_agent must have memory_enabled=False")
     if memory_agent.memory is no_memory_agent.memory:
         raise ValueError("Ablation agents must use separate memory stores")
+    if memory_agent.memory.path == no_memory_agent.memory.path:
+        raise ValueError("Ablation agents must use different memory database paths")
 
     fixed_cases = tuple(cases)
     ids = [case.case_id for case in fixed_cases]
