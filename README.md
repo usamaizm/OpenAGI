@@ -4,20 +4,20 @@
 
 OpenAGI is an attempt to build and evaluate an integrated cognitive architecture—not a claim that AGI has been achieved.
 
-## What is in this first implementation
+## Implemented research infrastructure
 
-- A single cognitive orchestration loop: task context → model → evaluation metadata → persistent experience.
-- A provider-independent language-model interface, with an explicit offline placeholder.
-- Persistent SQLite episodic memory with lexical baseline and an injectable semantic embedding adapter.
+- A bounded model-driven agent loop with explicit uncertainty and limitations.
+- A provider-independent language-model interface and transparent offline baseline.
+- SQLite episodic memory, optional embedding-based retrieval, and memory ablation evaluation.
 - Provenance-preserving storage and retrieval of tool observations.
-- A separate validated-lesson store that rejects unverified self-reflections and feeds externally verified strategies back into later runs.
-- Evidence-gated lesson promotion from multiple externally graded benchmark cases, with grader and case provenance.
-- Held-out retrieval evaluation with precision@k, recall@k, and mean reciprocal rank.
-- An allowlisted tool registry and a restricted arithmetic tool (no arbitrary shell or code execution).
+- Evidence-gated promotion and retrieval of externally validated lessons.
 - A bounded dependency-aware plan executor with DAG validation, explicit output handoffs, duplicate suppression, and failed-step isolation.
-- A CLI, packaging metadata, starter tests, and a research agenda.
+- Paired agent comparisons and per-capability benchmark deltas.
+- Held-out evaluation with accuracy, confidence/Brier score, precision@k, recall@k, and mean reciprocal rank.
+- An allowlisted tool registry and restricted arithmetic tool; no arbitrary shell or code execution.
+- A CLI, packaging metadata, tests, and a research agenda.
 
-Validated lessons must be explicitly marked as validated by an external grader or human; the agent cannot promote its own guesses into trusted skills. Evaluation runs remain read-only with respect to experience and observation memory.\n\nThe implementation is deliberately transparent about its limits. The offline model is not an intelligent model, lexical memory is not semantic memory, and the current agent does not yet implement a learned world model, continual parameter learning, model-generated plan synthesis, robust autonomous planning, or multimodal perception.
+The implementation is deliberately transparent about its limits. The offline model is not an intelligent model, lexical retrieval is not semantic understanding, and structured plan execution does not itself generate plans or establish long-horizon competence. A real model adapter and independent benchmarks are required for meaningful capability research.
 
 ## Install
 
@@ -33,7 +33,7 @@ pip install -e ".[dev]"
 openagi "Develop and compare hypotheses for why a system failed"
 ```
 
-The default offline adapter demonstrates the orchestration and memory plumbing only. To conduct meaningful capability experiments, implement a `LanguageModel` adapter for a model you can run and evaluate.
+The default offline adapter demonstrates orchestration and memory plumbing only. Configure an OpenAI-compatible endpoint using `OPENAGI_API_KEY`, `OPENAGI_MODEL`, and optionally `OPENAGI_BASE_URL`.
 
 ## Test
 
@@ -45,12 +45,12 @@ pytest
 
 1. Measure generalization on held-out tasks; do not infer intelligence from fluent output.
 2. Track calibration, transfer, sample efficiency, long-horizon success, and recovery from failure.
-3. Compare against model-only baselines and component ablations.
+3. Compare candidate agents against references and component ablations.
 4. Keep autonomous actions permissioned and bounded.
 5. Sandbox, test, review, and make reversible any model-proposed code or policy changes.
 
-See [docs/planning.md](docs/planning.md) for bounded multi-step execution. See [docs/learning_loop.md](docs/learning_loop.md) for the evidence-gated skill promotion protocol, and [docs/research_agenda.md](docs/research_agenda.md) for the research hypotheses and experimental requirements.
+See [docs/planning.md](docs/planning.md), [docs/evaluation.md](docs/evaluation.md), [docs/learning_loop.md](docs/learning_loop.md), and [docs/research_agenda.md](docs/research_agenda.md).
 
 ## Status
 
-This is the first engineering foundation, not AGI. The path to general intelligence remains an open scientific problem. Contributions should include reproducible experiments and honest reporting of limitations.
+This is an evolving engineering and research foundation, not AGI. The path to general intelligence remains an open scientific problem. Contributions should include reproducible experiments and honest reporting of limitations.
