@@ -246,3 +246,48 @@ def test_agent_plan_can_disable_observation_writes(tmp_path):
     )
     agent.run_plan([PlanStep("double", "double", "11")], record_experience=False)
     assert memory.recall_observations("structured plan") == []
+
+
+
+def test_agent_proposes_validated_plan_without_executing_it(tmp_path):
+    proposed = json.dumps({"steps": [
+        {"id": "first", "tool": "double", "argument": "7", "depends_on": []},
+        {"id": "second", "tool": "double", "argument": "{{first}}", "depends_on": ["first"]},
+    ]})
+    model = ScriptedModel([proposed])
+    agent = Agent(
+        model=model, memory=SQLiteMemory(tmp_path / "proposal.sqlite3"),
+        tools=registry(),
+    )
+
+    plan = agent.propose_plan("Double seven twice")
+
+    assert [step.step_id for step in plan] == ["first", "second"]
+    assert len(memory_observations(agent.memory)) == 0
+
+
+def memory_observations(memory):
+    return memory.recall_observations("")
+
+
+def test_agent_rejects_model_proposals_for_unknown_tools_and_invalid_json(tmp_path):
+    import pytest
+
+    unknown = json.dumps({"steps": [
+        {"id": "bad", "tool": "shell", "argument": "unsafe", "depends_on": []}
+    ]})
+    agent = Agent(
+        model=ScriptedModel([unknown]),
+        memory=SQLiteMemory(tmp_path / "unknown-plan.sqlite3"),
+        tools=registry(),
+    )
+    with pytest.raises(ValueError, match="not allowlisted"):
+        agent.propose_plan("Do unsafe work")
+
+    malformed = Agent(
+        model=ScriptedModel(["not json"]),
+        memory=SQLiteMemory(tmp_path / "malformed-plan.sqlite3"),
+        tools=registry(),
+    )
+    with pytest.raises(ValueError, match="invalid plan JSON"):
+        malformed.propose_plan("Plan something")
