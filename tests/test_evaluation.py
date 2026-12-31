@@ -188,3 +188,46 @@ def test_paired_memory_ablation_rejects_distinct_objects_for_same_database(tmp_p
     import pytest
     with pytest.raises(ValueError, match="different memory database paths"):
         evaluate_memory_ablation(memory_agent, no_memory_agent, [])
+
+
+
+def test_retrieval_evaluation_scores_precision_recall_and_rank(tmp_path):
+    from openagi.evaluation import RetrievalCase, evaluate_retrieval
+
+    memory = SQLiteMemory(tmp_path / "retrieval.sqlite3")
+    relevant = memory.remember("orbital mechanics", "transfer trajectory")
+    memory.remember("garden planning", "plant tomatoes")
+    second_relevant = memory.remember("orbital transfer", "calculate trajectory")
+
+    report = evaluate_retrieval(memory, [
+        RetrievalCase("orbit", "orbital transfer", frozenset({relevant, second_relevant})),
+    ], k=2)
+
+    assert report.total == 1
+    assert report.mean_precision_at_k == 1.0
+    assert report.mean_recall_at_k == 1.0
+    assert report.mean_reciprocal_rank == 1.0
+    assert set(report.cases[0].retrieved_episode_ids) == {relevant, second_relevant}
+
+
+def test_retrieval_evaluation_validates_protocol_and_handles_empty_cases(tmp_path):
+    import pytest
+    from openagi.evaluation import RetrievalCase, evaluate_retrieval
+
+    memory = SQLiteMemory(tmp_path / "retrieval.sqlite3")
+    with pytest.raises(ValueError, match="k must be positive"):
+        evaluate_retrieval(memory, [], k=0)
+    with pytest.raises(ValueError, match="at least one relevant"):
+        evaluate_retrieval(memory, [
+            RetrievalCase("empty", "a query", frozenset()),
+        ])
+    with pytest.raises(ValueError, match="unique"):
+        evaluate_retrieval(memory, [
+            RetrievalCase("dup", "first query", frozenset({1})),
+            RetrievalCase("dup", "second query", frozenset({2})),
+        ])
+    report = evaluate_retrieval(memory, [])
+    assert report.total == 0
+    assert report.mean_precision_at_k == 0.0
+    assert report.mean_recall_at_k == 0.0
+    assert report.mean_reciprocal_rank == 0.0
