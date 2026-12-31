@@ -7,9 +7,11 @@ from __future__ import annotations
 
 import json
 import os
+import math
 from dataclasses import dataclass
 from typing import Protocol
 from urllib.error import HTTPError, URLError
+from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 
 
@@ -37,12 +39,19 @@ class OpenAICompatibleModel:
             raise ValueError("An API key or local-server token is required")
         if not model.strip():
             raise ValueError("Model name must not be empty")
-        if timeout <= 0:
-            raise ValueError("Timeout must be positive")
+        if not isinstance(timeout, (int, float)) or not math.isfinite(timeout) or timeout <= 0:
+            raise ValueError("Timeout must be a finite positive number")
+        if not isinstance(base_url, str):
+            raise ValueError("Base URL must be an HTTP(S) URL")
+        parsed = urlsplit(base_url)
+        if parsed.scheme not in ("http", "https") or not parsed.netloc:
+            raise ValueError("Base URL must be an HTTP(S) URL with a host")
+        if parsed.username or parsed.password or parsed.query or parsed.fragment:
+            raise ValueError("Base URL must not contain credentials, query, or fragment")
         self.api_key = api_key
         self.model = model
         self.base_url = base_url.rstrip("/")
-        self.timeout = timeout
+        self.timeout = float(timeout)
 
     def generate(self, system: str, prompt: str) -> ModelResponse:
         payload = {
