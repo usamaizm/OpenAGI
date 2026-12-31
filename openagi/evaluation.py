@@ -26,6 +26,7 @@ class CaseResult:
     passed: bool
     confidence: float
     response: str
+    memories_used: int
 
 
 @dataclass(frozen=True)
@@ -59,6 +60,7 @@ def evaluate(agent: Agent, cases: Iterable[EvaluationCase]) -> EvaluationReport:
             passed=passed,
             confidence=confidence,
             response=output.response,
+            memories_used=output.memories_used,
         ))
 
     total = len(results)
