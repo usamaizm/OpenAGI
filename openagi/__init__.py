@@ -5,6 +5,7 @@ from .causal_model import CausalEdge, CausalModel
 from .memory import EmbeddingProvider, SemanticSQLiteMemory, SQLiteMemory
 from .planning import PlanReport, PlanStep, StepResult
 from .world_model import WorldFact, WorldModel
+from .forecasting import Forecast, ForecastMetrics, ForecastStore
 
 __all__ = [
     "Agent",
@@ -20,5 +21,8 @@ __all__ = [
     "PlanReport",
     "WorldFact",
     "WorldModel",
+    "Forecast",
+    "ForecastMetrics",
+    "ForecastStore",
 ]
 __version__ = "0.1.0"
