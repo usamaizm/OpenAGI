@@ -191,3 +191,31 @@ def test_agent_exposes_bounded_structured_plan_execution(tmp_path):
     assert report.succeeded
     assert report.by_id["double"].output == "18"
     assert report.by_id["again"].output == "36"
+
+
+
+def test_agent_uses_sourced_world_facts_and_memory_ablation_hides_them(tmp_path):
+    from openagi.world_model import WorldModel
+
+    memory = SQLiteMemory(tmp_path / "world-context.sqlite3")
+    world = WorldModel(memory.path)
+    world.add_fact(
+        subject="Mercury", relation="orbital_period", object="88 Earth days",
+        source="astronomical reference", confidence=0.99,
+    )
+    model = ScriptedModel(["Mercury's orbital period is about 88 Earth days."])
+    agent = Agent(
+        model=model, memory=memory, world_model=world,
+        config=AgentConfig(max_tool_calls=0),
+    )
+    agent.run("What is Mercury orbital period?")
+    assert "astronomical reference" in model.calls[-1][1]
+    assert "88 Earth days" in model.calls[-1][1]
+
+    isolated_model = ScriptedModel(["No stored world facts were supplied."])
+    isolated = Agent(
+        model=isolated_model, memory=memory, world_model=world,
+        config=AgentConfig(memory_enabled=False, max_tool_calls=0),
+    )
+    isolated.run("What is Mercury orbital period?")
+    assert "88 Earth days" not in isolated_model.calls[-1][1]
