@@ -11,6 +11,7 @@ OpenAGI is an attempt to build and evaluate an integrated cognitive architecture
 - SQLite episodic memory, optional embedding-based retrieval, and memory ablation evaluation.
 - Provenance-preserving storage and retrieval of tool observations.
 - An evidence-indexed relational world-state store that preserves conflicting claims and surfaces provenance to agent reasoning.
+- A provenance-aware directed acyclic graph of provisional causal hypotheses, with cycle checks and bounded effect traversal (not causal discovery).
 - Evidence-gated promotion and retrieval of externally validated lessons.
 - A bounded dependency-aware plan executor with DAG validation, explicit output handoffs, duplicate suppression, and failed-step isolation.
 - Paired agent comparisons and per-capability benchmark deltas.
