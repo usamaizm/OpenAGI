@@ -1,6 +1,7 @@
-"""Integrated cognitive loop: context -> deliberation -> memory."""
+"""Bounded plan/act/observe loop over explicitly allowlisted tools."""
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass, field
 
 from .memory import SQLiteMemory
@@ -29,7 +30,7 @@ class AgentResult:
 
 
 class Agent:
-    """A research scaffold, not a claim of AGI."""
+    """Research scaffold with bounded tool-mediated plan/observe cycles."""
 
     def __init__(
         self,
@@ -42,6 +43,34 @@ class Agent:
         self.memory = memory or SQLiteMemory()
         self.tools = tools or default_tools()
         self.config = config or AgentConfig()
+        if self.config.max_tool_calls < 0:
+            raise ValueError("max_tool_calls must not be negative")
+
+    def _plan(self, task: str, memory_context: str) -> dict:
+        names = [item["name"] for item in self.tools.describe()]
+        system = (
+            self.config.system_identity
+            + " When a listed tool is useful, respond ONLY with JSON "
+            '{"tool":"name","argument":"string"}. Otherwise respond ONLY with '
+            '{"tool":null,"argument":""}. Never request an unlisted tool.'
+        )
+        prompt = (
+            f"Task: {task}\nRelevant experience:\n{memory_context}\n"
+            f"Allowlisted tools: {names}\nChoose at most one useful tool call."
+        )
+        raw = self.model.generate(system, prompt).text.strip()
+        try:
+            plan = json.loads(raw)
+        except json.JSONDecodeError:
+            return {"tool": None, "argument": ""}
+        if not isinstance(plan, dict):
+            return {"tool": None, "argument": ""}
+        name, argument = plan.get("tool"), plan.get("argument", "")
+        if name is None:
+            return {"tool": None, "argument": ""}
+        if not isinstance(name, str) or not isinstance(argument, str):
+            return {"tool": None, "argument": ""}
+        return {"tool": name, "argument": argument}
 
     def run(self, task: str) -> AgentResult:
         task = task.strip()
@@ -53,29 +82,57 @@ class Agent:
             f"- Previous task: {e['task']}\n  Outcome: {e['outcome'][:500]}"
             for e in episodes
         ) or "No relevant prior episodes."
-        tool_context = "\n".join(
+        tool_results: list[dict[str, str]] = []
+        limitations: list[str] = []
+
+        # Each cycle gets a fresh model decision; execution remains allowlisted
+        # and bounded. Stop on no-op, malformed plan, or a tool error.
+        for _ in range(self.config.max_tool_calls):
+            plan = self._plan(task, memory_context)
+            if plan["tool"] is None:
+                break
+            try:
+                output = self.tools.execute(plan["tool"], plan["argument"])
+            except (KeyError, ValueError, ArithmeticError) as exc:
+                tool_results.append({
+                    "name": plan["tool"], "argument": plan["argument"],
+                    "result": f"Tool error: {exc}",
+                })
+                limitations.append("A requested tool failed; its output was not trusted.")
+                break
+            tool_results.append({
+                "name": plan["tool"], "argument": plan["argument"], "result": output,
+            })
+            memory_context += (
+                f"\nTool observation ({plan['tool']}): {output[:1000]}"
+            )
+
+        available = "\n".join(
             f"- {item['name']}: {item['description']}" for item in self.tools.describe()
         ) or "No tools available."
+        observations = "\n".join(
+            f"- {item['name']}({item['argument']}) => {item['result']}"
+            for item in tool_results
+        ) or "No tools used."
         prompt = (
             f"USER TASK:\n{task}\n\nRELEVANT EXPERIENCE:\n{memory_context}"
-            f"\n\nAVAILABLE TOOLS:\n{tool_context}"
-            "\n\nRespond with a useful solution. Explain uncertainty and what would verify the result."
+            f"\n\nAVAILABLE TOOLS:\n{available}\n\nTOOL OBSERVATIONS:\n{observations}"
+            "\n\nProvide the best answer grounded in the observations. "
+            "Explain uncertainty and what would verify the result."
         )
         response = self.model.generate(self.config.system_identity, prompt)
-        limitations = []
         if response.confidence < 0.5:
             limitations.append("Confidence is not independently calibrated; verify important claims.")
         if type(self.model).__name__ == "OfflineModel":
             limitations.append("OfflineModel is a placeholder baseline, not a capable reasoning model.")
-
         self.memory.remember(
             task, response.text,
-            {"confidence": response.confidence, "model": type(self.model).__name__},
+            {"confidence": response.confidence, "model": type(self.model).__name__,
+             "tool_calls": len(tool_results)},
         )
         return AgentResult(
-            task=task,
-            response=response.text,
+            task=task, response=response.text,
             confidence=max(0.0, min(1.0, response.confidence)),
-            memories_used=len(episodes),
+            memories_used=len(episodes), tool_results=tool_results,
             limitations=limitations,
         )
