@@ -142,3 +142,36 @@ def test_semantic_memory_backfill_is_atomic_when_provider_fails(tmp_path):
             "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='episode_embeddings'"
         ).fetchone()[0] == 0
         assert db.execute("SELECT COUNT(*) FROM episodes").fetchone()[0] == 2
+
+
+def test_semantic_memory_rejects_dimension_drift_before_writing_episode(tmp_path):
+    import pytest
+    from openagi.memory import SemanticSQLiteMemory
+
+    memory = SemanticSQLiteMemory(
+        tmp_path / "dimensions.sqlite3", embedding_provider=TinySemanticEmbedder()
+    )
+    memory.remember("Car maintenance", "Rotate the tires")
+
+    with pytest.raises(ValueError, match="inconsistent vector dimensions"):
+        memory.remember("wide vehicle maintenance", "change tires")
+
+    assert len(memory.recall("", 10)) == 1
+
+
+def test_semantic_memory_foreign_key_cascade_removes_orphaned_vectors(tmp_path):
+    import sqlite3
+    from openagi.memory import SemanticSQLiteMemory
+
+    path = tmp_path / "cascade.sqlite3"
+    memory = SemanticSQLiteMemory(path, embedding_provider=TinySemanticEmbedder())
+    episode_id = memory.remember("Car maintenance", "Rotate the tires")
+
+    with sqlite3.connect(path) as db:
+        db.execute("DELETE FROM episodes WHERE id = ?", (episode_id,))
+        remaining = db.execute(
+            "SELECT COUNT(*) FROM episode_embeddings WHERE episode_id = ?",
+            (episode_id,),
+        ).fetchone()[0]
+
+    assert remaining == 0
