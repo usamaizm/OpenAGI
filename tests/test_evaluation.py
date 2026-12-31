@@ -332,3 +332,34 @@ def test_agent_comparison_rejects_mismatched_memory_policy():
     candidate = Agent(model=FixedModel(), config=AgentConfig(memory_enabled=False))
     with pytest.raises(ValueError, match="same memory-enabled policy"):
         evaluate_agent_comparison(reference, candidate, [])
+
+
+def test_agent_comparison_bootstrap_interval_is_paired_and_reproducible():
+    from openagi.evaluation import evaluate_agent_comparison
+
+    reference = Agent(model=FixedModel(answer="no"), config=AgentConfig(max_tool_calls=0))
+    candidate = Agent(model=FixedModel(answer="42"), config=AgentConfig(max_tool_calls=0))
+    cases = [
+        EvaluationCase(f"case-{i}", f"task {i}", lambda text: "42" in text)
+        for i in range(20)
+    ]
+
+    first = evaluate_agent_comparison(reference, candidate, cases, bootstrap_samples=500, seed=17)
+    second = evaluate_agent_comparison(reference, candidate, cases, bootstrap_samples=500, seed=17)
+
+    assert first.accuracy_delta == 1.0
+    assert first.bootstrap_95_ci == (1.0, 1.0)
+    assert first.bootstrap_95_ci == second.bootstrap_95_ci
+
+
+def test_agent_comparison_bootstrap_handles_empty_benchmark_and_bad_protocol():
+    import pytest
+    from openagi.evaluation import evaluate_agent_comparison
+
+    agent = Agent(model=FixedModel(), config=AgentConfig(max_tool_calls=0))
+    empty = evaluate_agent_comparison(agent, agent, [])
+    assert empty.bootstrap_95_ci is None
+    with pytest.raises(ValueError, match="at least 100"):
+        evaluate_agent_comparison(agent, agent, [], bootstrap_samples=99)
+    with pytest.raises(ValueError, match="seed must be an integer"):
+        evaluate_agent_comparison(agent, agent, [], seed="random")
