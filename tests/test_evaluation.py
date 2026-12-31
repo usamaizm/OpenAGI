@@ -231,3 +231,18 @@ def test_retrieval_evaluation_validates_protocol_and_handles_empty_cases(tmp_pat
     assert report.mean_precision_at_k == 0.0
     assert report.mean_recall_at_k == 0.0
     assert report.mean_reciprocal_rank == 0.0
+
+
+def test_evaluation_rejects_duplicate_ids_and_empty_capabilities():
+    import pytest
+
+    agent = Agent(model=FixedModel())
+    with pytest.raises(ValueError, match="IDs must be unique"):
+        evaluate(agent, [
+            EvaluationCase("duplicate", "first", lambda text: True),
+            EvaluationCase("duplicate", "second", lambda text: True),
+        ])
+    with pytest.raises(ValueError, match="non-empty capability"):
+        evaluate(agent, [
+            EvaluationCase("case", "task", lambda text: True, " "),
+        ])
