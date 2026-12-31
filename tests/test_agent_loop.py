@@ -306,3 +306,46 @@ def test_agent_rejects_non_string_proposed_tool_name(tmp_path):
     )
     with pytest.raises(ValueError, match="not allowlisted"):
         agent.propose_plan("Run the tool")
+
+
+def test_optional_independent_reviewer_flags_unsupported_answer(tmp_path):
+    reviewer = ScriptedModel([
+        json.dumps({"supported": False, "issues": ["No evidence supports the numeric claim."]})
+    ])
+    agent = Agent(
+        model=ScriptedModel(["The answer is 999."]),
+        verifier=reviewer,
+        memory=SQLiteMemory(tmp_path / "review.sqlite3"),
+        config=AgentConfig(max_tool_calls=0),
+    )
+
+    result = agent.run("What is the answer?")
+
+    assert result.response == "The answer is 999."
+    assert result.verified is False
+    assert "No evidence supports" in result.verification
+    assert any("reviewer flagged concerns" in item for item in result.limitations)
+
+
+def test_optional_reviewer_acceptance_is_not_claimed_without_reviewer(tmp_path):
+    agent = Agent(
+        model=ScriptedModel(["Answer."]),
+        memory=SQLiteMemory(tmp_path / "no-review.sqlite3"),
+        config=AgentConfig(max_tool_calls=0),
+    )
+    result = agent.run("Task")
+    assert result.verified is None
+    assert result.verification is None
+
+
+def test_invalid_reviewer_output_leaves_answer_unverified(tmp_path):
+    agent = Agent(
+        model=ScriptedModel(["Answer."]),
+        verifier=ScriptedModel(["not json"]),
+        memory=SQLiteMemory(tmp_path / "bad-review.sqlite3"),
+        config=AgentConfig(max_tool_calls=0),
+    )
+    result = agent.run("Task")
+    assert result.verified is None
+    assert "invalid or unreadable" in result.verification
+    assert any("remains unverified" in item for item in result.limitations)
