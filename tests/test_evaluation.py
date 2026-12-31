@@ -246,3 +246,60 @@ def test_evaluation_rejects_duplicate_ids_and_empty_capabilities():
         evaluate(agent, [
             EvaluationCase("case", "task", lambda text: True, " "),
         ])
+
+
+def test_lesson_promotion_requires_multiple_external_passes(tmp_path):
+    from openagi.evaluation import promote_lesson_from_evaluation
+
+    memory = SQLiteMemory(tmp_path / "promotions.sqlite3")
+    agent = Agent(model=FixedModel())
+    report = evaluate(agent, [
+        EvaluationCase(f"units-{i}", f"unit conversion task {i}",
+                       lambda text: "42" in text, "quantitative reasoning")
+        for i in range(3)
+    ])
+
+    promotion = promote_lesson_from_evaluation(
+        memory, report,
+        capability="quantitative reasoning",
+        lesson="Check units before comparing measurements.",
+        grader_id="held-out-units-v1",
+        case_ids=["units-0", "units-1", "units-2"],
+    )
+
+    assert promotion.promoted is True
+    assert promotion.lesson_id is not None
+    lessons = memory.recall_lessons("measurements units")
+    assert len(lessons) == 1
+    assert lessons[0]["source"] == "held-out-units-v1"
+    assert "3/3 held-out cases passed" in lessons[0]["evidence"]
+
+
+def test_lesson_promotion_rejects_failed_mixed_or_insufficient_evidence(tmp_path):
+    import pytest
+    from openagi.evaluation import promote_lesson_from_evaluation
+
+    memory = SQLiteMemory(tmp_path / "rejected-promotions.sqlite3")
+    report = evaluate(Agent(model=FixedModel()), [
+        EvaluationCase("pass-1", "task one", lambda text: True, "math"),
+        EvaluationCase("pass-2", "task two", lambda text: True, "math"),
+        EvaluationCase("fail-1", "task three", lambda text: False, "math"),
+        EvaluationCase("logic-1", "task four", lambda text: True, "logic"),
+    ])
+
+    args = dict(
+        memory=memory, report=report, capability="math",
+        lesson="Use a verified arithmetic procedure.",
+        grader_id="external-grader-v1",
+    )
+    with pytest.raises(ValueError, match="not enough distinct"):
+        promote_lesson_from_evaluation(**args, case_ids=["pass-1", "pass-2"])
+    with pytest.raises(ValueError, match="failed evaluation cases"):
+        promote_lesson_from_evaluation(
+            **args, case_ids=["pass-1", "pass-2", "fail-1"]
+        )
+    with pytest.raises(ValueError, match="match the lesson capability"):
+        promote_lesson_from_evaluation(
+            **args, case_ids=["pass-1", "pass-2", "logic-1"]
+        )
+    assert memory.recall_lessons("", 10) == []
