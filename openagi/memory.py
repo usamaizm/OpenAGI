@@ -96,6 +96,24 @@ class SemanticSQLiteMemory(SQLiteMemory):
                     dimensions INTEGER NOT NULL
                 )
             """)
+            # Migrate episodes written by SQLiteMemory before semantic retrieval
+            # was enabled. The whole backfill is transactional: a provider error
+            # cannot leave a database with only some legacy episodes indexed.
+            legacy_rows = db.execute("""
+                SELECT e.id, e.task, e.outcome
+                FROM episodes AS e
+                LEFT JOIN episode_embeddings AS v ON v.episode_id = e.id
+                WHERE v.episode_id IS NULL
+                ORDER BY e.id
+            """).fetchall()
+            for row in legacy_rows:
+                vector = self._validated_vector(
+                    self.embedding_provider.embed(row["task"] + "\\n" + row["outcome"])
+                )
+                db.execute(
+                    "INSERT INTO episode_embeddings(episode_id, vector, dimensions) VALUES (?, ?, ?)",
+                    (row["id"], json.dumps(vector), len(vector)),
+                )
 
     @staticmethod
     def _validated_vector(values: Sequence[float]) -> list[float]:
