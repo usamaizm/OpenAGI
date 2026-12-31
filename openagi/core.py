@@ -50,9 +50,15 @@ class Agent:
     ) -> None:
         self.model = model if model is not None else model_from_env()
         self.verifier = verifier
-        self.forecast_store = forecast_store or ForecastStore(self.memory.path)
-        self.memory = memory or SQLiteMemory()
-        self.world_model = world_model or WorldModel(self.memory.path)
+        self.memory = memory if memory is not None else SQLiteMemory()
+        self.forecast_store = (
+            forecast_store if forecast_store is not None
+            else ForecastStore(self.memory.path)
+        )
+        self.world_model = (
+            world_model if world_model is not None
+            else WorldModel(self.memory.path)
+        )
         self.tools = tools or default_tools()
         self.config = config or AgentConfig()
         if self.config.max_tool_calls < 0:
