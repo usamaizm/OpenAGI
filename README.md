@@ -10,6 +10,7 @@ OpenAGI is an attempt to build and evaluate an integrated cognitive architecture
 - A provider-independent language-model interface and transparent offline baseline.
 - SQLite episodic memory, optional embedding-based retrieval, and memory ablation evaluation.
 - Provenance-preserving storage and retrieval of tool observations.
+- A persistent probabilistic forecasting ledger with one-time outcome resolution and Brier-score calibration diagnostics.
 - An evidence-indexed relational world-state store that preserves conflicting claims and surfaces provenance to agent reasoning.
 - A provenance-aware directed acyclic graph of provisional causal hypotheses, with cycle checks and bounded effect traversal (not causal discovery).
 - Evidence-gated promotion and retrieval of externally validated lessons.
@@ -51,7 +52,7 @@ pytest
 4. Keep autonomous actions permissioned and bounded.
 5. Sandbox, test, review, and make reversible any model-proposed code or policy changes.
 
-See [docs/world_model.md](docs/world_model.md), [docs/planning.md](docs/planning.md), [docs/evaluation.md](docs/evaluation.md), [docs/learning_loop.md](docs/learning_loop.md), and [docs/research_agenda.md](docs/research_agenda.md).
+See [docs/forecasting.md](docs/forecasting.md), [docs/world_model.md](docs/world_model.md), [docs/planning.md](docs/planning.md), [docs/evaluation.md](docs/evaluation.md), [docs/learning_loop.md](docs/learning_loop.md), and [docs/research_agenda.md](docs/research_agenda.md).
 
 ## Status
 
