@@ -89,4 +89,4 @@ def test_memory_ablation_neither_reads_nor_writes_memory(tmp_path):
     assert result.memories_used == 0
     assert "private prior result" not in model.calls[-1][1]
     assert memory.recall("prior task", 10)[0]["outcome"] == "private prior result"
-    assert memory.recall("new task", 10) == []
+    assert len(memory.recall("", 10)) == 1
