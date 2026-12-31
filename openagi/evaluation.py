@@ -235,3 +235,71 @@ def evaluate_retrieval(memory: SQLiteMemory, cases: Iterable[RetrievalCase], *, 
         mean_reciprocal_rank=(sum(item.reciprocal_rank for item in results) / total if total else 0.0),
         cases=tuple(results),
     )
+
+
+@dataclass(frozen=True)
+class LessonPromotion:
+    """Auditable result of promoting a strategy from externally graded cases."""
+
+    promoted: bool
+    lesson_id: int | None
+    capability: str
+    supporting_case_ids: tuple[str, ...]
+    evidence: str
+
+
+def promote_lesson_from_evaluation(
+    memory: SQLiteMemory,
+    report: EvaluationReport,
+    *,
+    capability: str,
+    lesson: str,
+    grader_id: str,
+    case_ids: Iterable[str],
+    minimum_cases: int = 3,
+) -> LessonPromotion:
+    """Promote a candidate lesson only when independent graders passed enough cases.
+
+    Candidate lesson text is supplied by the experimenter, never generated or
+    self-certified by the agent. Every cited case must exist in the report,
+    match the requested capability, and pass its external grader.
+    """
+    fixed_ids = tuple(dict.fromkeys(case_ids))
+    if minimum_cases < 1:
+        raise ValueError("minimum_cases must be at least one")
+    if not capability.strip() or not lesson.strip() or not grader_id.strip():
+        raise ValueError("capability, lesson, and grader_id are required")
+    if len(fixed_ids) < minimum_cases:
+        raise ValueError("not enough distinct evaluation cases to validate a lesson")
+
+    by_id = {case.case_id: case for case in report.cases}
+    if len(by_id) != len(report.cases):
+        raise ValueError("evaluation report contains duplicate case IDs")
+    missing = [case_id for case_id in fixed_ids if case_id not in by_id]
+    if missing:
+        raise ValueError(f"unknown evaluation case IDs: {missing}")
+    selected = [by_id[case_id] for case_id in fixed_ids]
+    if any(case.capability != capability for case in selected):
+        raise ValueError("all supporting cases must match the lesson capability")
+    failed = [case.case_id for case in selected if not case.passed]
+    if failed:
+        raise ValueError(f"failed evaluation cases cannot validate a lesson: {failed}")
+
+    evidence = (
+        f"External evaluation {grader_id}: {len(selected)}/{len(selected)} "
+        f"held-out cases passed; case IDs: {', '.join(fixed_ids)}."
+    )
+    lesson_id = memory.record_lesson(
+        capability=capability,
+        lesson=lesson,
+        evidence=evidence,
+        source=grader_id,
+        validated=True,
+    )
+    return LessonPromotion(
+        promoted=True,
+        lesson_id=lesson_id,
+        capability=capability,
+        supporting_case_ids=fixed_ids,
+        evidence=evidence,
+    )
