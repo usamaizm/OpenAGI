@@ -101,3 +101,17 @@ labels independent of the retriever outputs. Report k, corpus size, provider
 and embedding-model version, and latency alongside the retrieval metrics.
 This benchmark evaluates retrieval quality only; it does not show that an
 agent can use retrieved experience to solve a new task.
+
+
+## Paired agent comparisons
+
+Use `evaluate_agent_comparison(reference, candidate, cases)` to run the same
+case IDs and external graders against two independently configured agents.
+The report includes candidate wins, regressions, unchanged cases, overall
+accuracy delta, and per-capability deltas. Both agents must use the same memory
+enabled policy and retrieval limit; evaluation does not write held-out outcomes
+to memory.
+
+This is a descriptive paired comparison, not a significance test. Use enough
+pre-registered cases, repeat across seeds where applicable, and report
+uncertainty intervals before claiming a reliable improvement.
