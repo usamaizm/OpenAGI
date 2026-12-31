@@ -51,7 +51,9 @@ def evaluate(agent: Agent, cases: Iterable[EvaluationCase]) -> EvaluationReport:
     for case in cases:
         if not case.case_id.strip() or not case.task.strip():
             raise ValueError("Each evaluation case needs a non-empty id and task")
-        output = agent.run(case.task)
+        # Keep held-out cases independent: they may read seeded experience,
+        # but must never become training data for later cases in this report.
+        output = agent.run(case.task, record_experience=False)
         passed = bool(case.grader(output.response))
         confidence = max(0.0, min(1.0, float(output.confidence)))
         results.append(CaseResult(
