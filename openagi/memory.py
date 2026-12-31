@@ -1,4 +1,4 @@
-"""SQLite episodic memory with lexical and optional embedding retrieval."""
+""""SQLite episodic memory with lexical and optional embedding retrieval."""
 from __future__ import annotations
 
 import json
@@ -75,8 +75,9 @@ class SQLiteMemory:
 class SemanticSQLiteMemory(SQLiteMemory):
     """SQLite episodic memory ranked by cosine similarity from an injected embedder.
 
-    Embeddings are computed once when an episode is stored. No model, network,
-    or third-party package is selected implicitly; callers provide the adapter.
+    Embeddings are computed once when an episode is stored. The episode and its
+    vector are committed in one SQLite transaction, preventing partially indexed
+    memories. No model, network, or third-party package is selected implicitly.
     """
 
     def __init__(
@@ -106,19 +107,18 @@ class SemanticSQLiteMemory(SQLiteMemory):
         return vector
 
     def remember(self, task: str, outcome: str, metadata: dict[str, Any] | None = None) -> int:
-        vector = self._validated_vector(self.embedding_provider.embed(task + "\n" + outcome))
-        episode_id = super().remember(task, outcome, metadata)
-        try:
-            with self._connect() as db:
-                db.execute(
-                    "INSERT INTO episode_embeddings(episode_id, vector, dimensions) VALUES (?, ?, ?)",
-                    (episode_id, json.dumps(vector), len(vector)),
-                )
-        except Exception:
-            with self._connect() as db:
-                db.execute("DELETE FROM episodes WHERE id = ?", (episode_id,))
-            raise
-        return episode_id
+        vector = self._validated_vector(self.embedding_provider.embed(task + "\\n" + outcome))
+        with self._connect() as db:
+            cur = db.execute(
+                "INSERT INTO episodes(created_at, task, outcome, metadata) VALUES (?, ?, ?, ?)",
+                (time.time(), task, outcome, json.dumps(metadata or {}, sort_keys=True)),
+            )
+            episode_id = int(cur.lastrowid)
+            db.execute(
+                "INSERT INTO episode_embeddings(episode_id, vector, dimensions) VALUES (?, ?, ?)",
+                (episode_id, json.dumps(vector), len(vector)),
+            )
+            return episode_id
 
     def recall(self, query: str = "", limit: int = 8) -> list[dict[str, Any]]:
         if limit <= 0:
