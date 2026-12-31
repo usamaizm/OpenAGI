@@ -66,3 +66,21 @@ def test_model_from_env_uses_configured_endpoint(monkeypatch):
     model = model_from_env()
     assert isinstance(model, OpenAICompatibleModel)
     assert model.base_url == "http://localhost:1234/v1"
+
+
+@pytest.mark.parametrize("base_url", [
+    "file:///tmp/model",
+    "https:///missing-host",
+    "http://user:pass@localhost/v1",
+    "http://localhost/v1?token=secret",
+    "http://localhost/v1#fragment",
+])
+def test_model_adapter_rejects_unsafe_or_malformed_base_urls(base_url):
+    with pytest.raises(ValueError, match="Base URL"):
+        OpenAICompatibleModel("token", "model", base_url)
+
+
+@pytest.mark.parametrize("timeout", [0, -1, float("inf"), float("nan")])
+def test_model_adapter_rejects_non_finite_or_non_positive_timeout(timeout):
+    with pytest.raises(ValueError, match="finite positive"):
+        OpenAICompatibleModel("token", "model", timeout=timeout)
