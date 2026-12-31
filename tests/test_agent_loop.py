@@ -45,7 +45,6 @@ def test_agent_executes_allowlisted_tool_and_uses_observation(tmp_path):
 def test_agent_stops_at_tool_call_limit(tmp_path):
     model = ScriptedModel([
         json.dumps({"tool": "double", "argument": "2"}),
-        json.dumps({"tool": "double", "argument": "3"}),
         "Finished.",
     ])
     agent = Agent(
@@ -55,8 +54,10 @@ def test_agent_stops_at_tool_call_limit(tmp_path):
         config=AgentConfig(max_tool_calls=1),
     )
     result = agent.run("Use the tool")
+
     assert len(result.tool_results) == 1
     assert result.response == "Finished."
+    assert len(model.calls) == 2
 
 
 def test_agent_does_not_execute_unregistered_tool(tmp_path):
