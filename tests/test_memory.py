@@ -134,7 +134,11 @@ def test_semantic_memory_backfill_is_atomic_when_provider_fails(tmp_path):
     with pytest.raises(RuntimeError, match="embedding service unavailable"):
         SemanticSQLiteMemory(path, embedding_provider=FailingEmbedder())
 
-    # The table may exist, but no partial vector backfill is committed.
+    # Schema creation and vector backfill share one transaction, so a failed
+    # migration leaves no partially initialized semantic index behind.
     import sqlite3
     with sqlite3.connect(path) as db:
-        assert db.execute("SELECT COUNT(*) FROM episode_embeddings").fetchone()[0] == 0
+        assert db.execute(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='episode_embeddings'"
+        ).fetchone()[0] == 0
+        assert db.execute("SELECT COUNT(*) FROM episodes").fetchone()[0] == 2
