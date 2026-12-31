@@ -112,7 +112,7 @@ class SemanticSQLiteMemory(SQLiteMemory):
             """).fetchall()
             for row in legacy_rows:
                 vector = self._validated_vector(
-                    self.embedding_provider.embed(row["task"] + "\\n" + row["outcome"])
+                    self.embedding_provider.embed(row["task"] + "\n" + row["outcome"])
                 )
                 existing_dimensions = db.execute(
                     "SELECT DISTINCT dimensions FROM episode_embeddings"
@@ -136,7 +136,7 @@ class SemanticSQLiteMemory(SQLiteMemory):
         return vector
 
     def remember(self, task: str, outcome: str, metadata: dict[str, Any] | None = None) -> int:
-        vector = self._validated_vector(self.embedding_provider.embed(task + "\\n" + outcome))
+        vector = self._validated_vector(self.embedding_provider.embed(task + "\n" + outcome))
         with self._connect() as db:
             dimensions = db.execute(
                 "SELECT DISTINCT dimensions FROM episode_embeddings"
