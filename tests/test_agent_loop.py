@@ -90,3 +90,21 @@ def test_memory_ablation_neither_reads_nor_writes_memory(tmp_path):
     assert "private prior result" not in model.calls[-1][1]
     assert memory.recall("prior task", 10)[0]["outcome"] == "private prior result"
     assert len(memory.recall("", 10)) == 1
+
+
+def test_agent_stops_repeated_identical_tool_calls(tmp_path):
+    repeated = json.dumps({"tool": "double", "argument": "2"})
+    model = ScriptedModel([repeated, repeated, "Stopped duplicate work."])
+    agent = Agent(
+        model=model,
+        memory=SQLiteMemory(tmp_path / "repeat.sqlite3"),
+        tools=registry(),
+        config=AgentConfig(max_tool_calls=5),
+    )
+
+    result = agent.run("Use the tool")
+
+    assert len(result.tool_results) == 1
+    assert result.tool_results[0]["result"] == "4"
+    assert any("repeated an identical tool call" in item for item in result.limitations)
+    assert len(model.calls) == 3
