@@ -291,3 +291,18 @@ def test_agent_rejects_model_proposals_for_unknown_tools_and_invalid_json(tmp_pa
     )
     with pytest.raises(ValueError, match="invalid plan JSON"):
         malformed.propose_plan("Plan something")
+
+
+def test_agent_rejects_non_string_proposed_tool_name(tmp_path):
+    import pytest
+
+    malformed = json.dumps({"steps": [
+        {"id": "bad", "tool": ["double"], "argument": "3", "depends_on": []}
+    ]})
+    agent = Agent(
+        model=ScriptedModel([malformed]),
+        memory=SQLiteMemory(tmp_path / "non-string-tool.sqlite3"),
+        tools=registry(),
+    )
+    with pytest.raises(ValueError, match="not allowlisted"):
+        agent.propose_plan("Run the tool")
