@@ -219,3 +219,30 @@ def test_agent_uses_sourced_world_facts_and_memory_ablation_hides_them(tmp_path)
     )
     isolated.run("What is Mercury orbital period?")
     assert "88 Earth days" not in isolated_model.calls[-1][1]
+
+
+def test_agent_plan_observations_are_persisted_with_step_provenance(tmp_path):
+    from openagi.planning import PlanStep
+
+    memory = SQLiteMemory(tmp_path / "plan-observations.sqlite3")
+    agent = Agent(
+        model=ScriptedModel(["Done."]), memory=memory, tools=registry(),
+    )
+    agent.run_plan([PlanStep("double", "double", "11")])
+
+    observations = memory.recall_observations("structured plan")
+    assert len(observations) == 1
+    assert observations[0]["tool"] == "double"
+    assert observations[0]["argument"] == "11"
+    assert observations[0]["observation"] == "22"
+
+
+def test_agent_plan_can_disable_observation_writes(tmp_path):
+    from openagi.planning import PlanStep
+
+    memory = SQLiteMemory(tmp_path / "plan-readonly.sqlite3")
+    agent = Agent(
+        model=ScriptedModel(["Done."]), memory=memory, tools=registry(),
+    )
+    agent.run_plan([PlanStep("double", "double", "11")], record_experience=False)
+    assert memory.recall_observations("structured plan") == []
