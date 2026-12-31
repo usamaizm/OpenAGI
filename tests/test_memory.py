@@ -32,3 +32,45 @@ def test_recall_empty_query_returns_recent_and_nonpositive_limit_is_empty(tmp_pa
     assert [item["task"] for item in memory.recall(limit=1)] == ["Second task"]
     assert memory.recall(limit=0) == []
     assert memory.recall(limit=-1) == []
+
+
+class TinySemanticEmbedder:
+    def embed(self, text):
+        lowered = text.lower()
+        if "zero" in lowered:
+            return [0.0, 0.0]
+        if "wide" in lowered:
+            return [1.0, 0.0, 0.0]
+        if any(word in lowered for word in ("car", "automobile", "vehicle")):
+            return [1.0, 0.0]
+        return [0.0, 1.0]
+
+
+def test_semantic_memory_retrieves_synonyms_and_persists_embeddings(tmp_path):
+    from openagi.memory import SemanticSQLiteMemory
+
+    path = tmp_path / "semantic.sqlite3"
+    memory = SemanticSQLiteMemory(path, embedding_provider=TinySemanticEmbedder())
+    memory.remember("Car maintenance", "Rotate the tires")
+    memory.remember("Dinner recipe", "Prepare vegetable soup")
+
+    matches = memory.recall("automobile repair")
+
+    assert [item["task"] for item in matches] == ["Car maintenance"]
+    reopened = SemanticSQLiteMemory(path, embedding_provider=TinySemanticEmbedder())
+    assert reopened.recall("vehicle service")[0]["task"] == "Car maintenance"
+
+
+def test_semantic_memory_rejects_invalid_and_mismatched_vectors(tmp_path):
+    import pytest
+    from openagi.memory import SemanticSQLiteMemory
+
+    memory = SemanticSQLiteMemory(
+        tmp_path / "semantic.sqlite3", embedding_provider=TinySemanticEmbedder()
+    )
+    with pytest.raises(ValueError, match="zero-vector"):
+        memory.remember("zero episode", "not rankable")
+
+    memory.remember("Car maintenance", "Rotate the tires")
+    with pytest.raises(ValueError, match="dimension mismatch"):
+        memory.recall("wide automobile")
