@@ -98,6 +98,64 @@ class SQLiteMemory:
         ranked.sort(key=lambda item: (item[0], item[1]), reverse=True)
         return [item[2] for item in ranked[:limit]]
 
+    def record_lesson(
+        self, *, capability: str, lesson: str, evidence: str,
+        source: str, validated: bool = False,
+    ) -> int:
+        """Store a lesson only when an external evaluator or human validates it."""
+        if not validated:
+            raise ValueError("lessons require explicit external validation")
+        if not all(isinstance(value, str) and value.strip()
+                   for value in (capability, lesson, evidence, source)):
+            raise ValueError("capability, lesson, evidence, and source are required")
+        with self._connect() as db:
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS validated_lessons (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    created_at REAL NOT NULL,
+                    capability TEXT NOT NULL,
+                    lesson TEXT NOT NULL,
+                    evidence TEXT NOT NULL,
+                    source TEXT NOT NULL
+                )
+            """)
+            cur = db.execute(
+                """INSERT INTO validated_lessons
+                   (created_at, capability, lesson, evidence, source)
+                   VALUES (?, ?, ?, ?, ?)""",
+                (time.time(), capability, lesson, evidence, source),
+            )
+            return int(cur.lastrowid)
+
+    def recall_lessons(self, query: str = "", limit: int = 8) -> list[dict[str, Any]]:
+        """Retrieve externally validated lessons; unverified reflections are excluded."""
+        if limit <= 0:
+            return []
+        terms = set(_TOKEN.findall(query.lower()))
+        with self._connect() as db:
+            exists = db.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='validated_lessons'"
+            ).fetchone()
+            if not exists:
+                return []
+            rows = db.execute(
+                """SELECT id, created_at, capability, lesson, evidence, source
+                   FROM validated_lessons ORDER BY id DESC"""
+            ).fetchall()
+        if not terms:
+            return [dict(row) for row in rows[:limit]]
+        ranked = []
+        for row in rows:
+            haystack = set(_TOKEN.findall(
+                (row["capability"] + " " + row["lesson"] + " " +
+                 row["evidence"] + " " + row["source"]).lower()
+            ))
+            score = len(terms & haystack)
+            if score:
+                ranked.append((score, row["id"], dict(row)))
+        ranked.sort(key=lambda item: (item[0], item[1]), reverse=True)
+        return [item[2] for item in ranked[:limit]]
+
     def remember(self, task: str, outcome: str, metadata: dict[str, Any] | None = None) -> int:
         with self._connect() as db:
             cur = db.execute(
