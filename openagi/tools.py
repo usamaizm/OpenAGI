@@ -40,24 +40,41 @@ _ALLOWED_UNARY = {ast.UAdd: operator.pos, ast.USub: operator.neg}
 
 
 def safe_calculate(expression: str) -> str:
-    """Evaluate arithmetic expressions without eval(), names, or function calls."""
-    tree = ast.parse(expression, mode="eval")
+    """Evaluate bounded arithmetic without eval(), names, or function calls."""
+    if not isinstance(expression, str) or not expression.strip():
+        raise ValueError("Expression must be a non-empty string")
+    if len(expression) > 256:
+        raise ValueError("Expression is too long")
+    try:
+        tree = ast.parse(expression, mode="eval")
+    except (SyntaxError, RecursionError, MemoryError) as exc:
+        raise ValueError("Invalid arithmetic expression") from exc
+    nodes = list(ast.walk(tree))
+    if len(nodes) > 64:
+        raise ValueError("Expression is too complex")
+
+    def checked(value):
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise ValueError("Only real numeric arithmetic is supported")
+        if isinstance(value, float) and not math.isfinite(value):
+            raise ValueError("Non-finite numeric values are not supported")
+        if abs(value) > 1e100:
+            raise ValueError("Result is too large")
+        return value
 
     def visit(node):
         if isinstance(node, ast.Expression):
             return visit(node.body)
-        if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)):
-            return node.value
+        if isinstance(node, ast.Constant) and type(node.value) in (int, float):
+            return checked(node.value)
         if isinstance(node, ast.BinOp) and type(node.op) in _ALLOWED_BINOPS:
             left, right = visit(node.left), visit(node.right)
-            if isinstance(node.op, ast.Pow) and abs(right) > 8:
-                raise ValueError("Exponent magnitude is limited to 8")
-            value = _ALLOWED_BINOPS[type(node.op)](left, right)
-            if abs(value) > 1e100:
-                raise ValueError("Result is too large")
-            return value
+            if isinstance(node.op, ast.Pow):
+                if not isinstance(right, int) or abs(right) > 8:
+                    raise ValueError("Exponent must be an integer with magnitude at most 8")
+            return checked(_ALLOWED_BINOPS[type(node.op)](left, right))
         if isinstance(node, ast.UnaryOp) and type(node.op) in _ALLOWED_UNARY:
-            return _ALLOWED_UNARY[type(node.op)](visit(node.operand))
+            return checked(_ALLOWED_UNARY[type(node.op)](visit(node.operand)))
         raise ValueError("Only basic numeric arithmetic is supported")
 
     return str(visit(tree))
