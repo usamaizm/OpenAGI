@@ -17,6 +17,7 @@ The repository now contains several connected, testable research lanes:
 - **Memory and learning:** SQLite episodic memory, sourced tool observations,
   externally validated lesson promotion, optional embedding retrieval, and paired
   memory ablations.
+- **Prediction and feedback:** a persistent forecast ledger stores probabilistic predictions, resolves outcomes once, and computes Brier scores from observed outcomes. Agent predictions can be logged and later resolved; this is the first measurable prediction-error loop, not yet a learned predictive world model.
 - **World state:** a persistent relational fact store that retains source and
   confidence metadata and surfaces contradictory claims instead of overwriting them.
 - **Causal hypotheses:** a provenance-aware directed acyclic graph with evidence-type
@@ -69,3 +70,4 @@ robust long-horizon search, and principled continual learning remain open resear
 - Which planning methods improve long-horizon reliability without unbounded search?
 - How can evaluations detect contamination and distinguish memorization from transfer?
 - How can confidence estimates be calibrated against independent task outcomes?
+- How can forecast errors update a predictive state model rather than merely update aggregate scores?
