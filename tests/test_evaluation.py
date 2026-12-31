@@ -1,5 +1,5 @@
 from openagi.core import Agent, AgentConfig
-from openagi.evaluation import EvaluationCase, evaluate
+from openagi.evaluation import EvaluationCase, evaluate, evaluate_memory_ablation
 from openagi.memory import SQLiteMemory
 from openagi.models import ModelResponse
 
@@ -104,3 +104,71 @@ def test_evaluation_can_read_seeded_memory_without_mutating_it(tmp_path):
 
     assert report.cases[0].memories_used == 1
     assert len(memory.recall("learned multiplication rule", 10)) == 1
+
+
+class MemorySensitiveModel:
+    def generate(self, system, prompt):
+        if "prior result: 42" in prompt:
+            return ModelResponse("The answer is 42.", 0.8)
+        return ModelResponse("I cannot determine the answer.", 0.4)
+
+
+def test_paired_memory_ablation_reports_case_level_changes(tmp_path):
+    seeded = SQLiteMemory(tmp_path / "seeded.sqlite3")
+    baseline = SQLiteMemory(tmp_path / "baseline.sqlite3")
+    seeded.remember("transfer multiplication", "prior result: 42")
+    memory_agent = Agent(
+        model=MemorySensitiveModel(),
+        memory=seeded,
+        config=AgentConfig(memory_enabled=True, max_tool_calls=0),
+    )
+    no_memory_agent = Agent(
+        model=MemorySensitiveModel(),
+        memory=baseline,
+        config=AgentConfig(memory_enabled=False, max_tool_calls=0),
+    )
+    cases = [
+        EvaluationCase(
+            "transfer-1", "transfer multiplication",
+            lambda text: "42" in text, "math",
+        ),
+        EvaluationCase(
+            "unrelated-1", "unrelated task",
+            lambda text: "42" in text, "math",
+        ),
+    ]
+
+    report = evaluate_memory_ablation(memory_agent, no_memory_agent, cases)
+
+    assert report.with_memory.accuracy == 0.5
+    assert report.without_memory.accuracy == 0.0
+    assert report.accuracy_delta == 0.5
+    assert report.improved == 1
+    assert report.regressed == 0
+    assert report.unchanged == 1
+    # Held-out cases are not written back into either store.
+    assert seeded.recall("unrelated task", 10) == []
+    assert baseline.recall("transfer multiplication", 10) == []
+
+
+def test_paired_memory_ablation_rejects_shared_memory_and_duplicate_ids(tmp_path):
+    memory = SQLiteMemory(tmp_path / "shared.sqlite3")
+    memory_agent = Agent(
+        model=FixedModel(), memory=memory,
+        config=AgentConfig(memory_enabled=True, max_tool_calls=0),
+    )
+    no_memory_agent = Agent(
+        model=FixedModel(), memory=memory,
+        config=AgentConfig(memory_enabled=False, max_tool_calls=0),
+    )
+    import pytest
+    with pytest.raises(ValueError, match="separate memory stores"):
+        evaluate_memory_ablation(memory_agent, no_memory_agent, [])
+
+    no_memory_agent.memory = SQLiteMemory(tmp_path / "separate.sqlite3")
+    duplicate_cases = [
+        EvaluationCase("same", "task one", lambda text: True),
+        EvaluationCase("same", "task two", lambda text: True),
+    ]
+    with pytest.raises(ValueError, match="unique"):
+        evaluate_memory_ablation(memory_agent, no_memory_agent, duplicate_cases)
