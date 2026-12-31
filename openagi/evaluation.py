@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from typing import Callable, Iterable
 
 from .core import Agent
+from .memory import SQLiteMemory
 
 
 @dataclass(frozen=True)
@@ -187,7 +188,7 @@ class RetrievalReport:
     cases: tuple[RetrievalCaseResult, ...]
 
 
-def evaluate_retrieval(memory, cases: Iterable[RetrievalCase], *, k: int = 5) -> RetrievalReport:
+def evaluate_retrieval(memory: SQLiteMemory, cases: Iterable[RetrievalCase], *, k: int = 5) -> RetrievalReport:
     """Score a memory retriever against pre-labelled relevant episode IDs.
 
     Precision uses k as its denominator, including when fewer than k items
