@@ -287,7 +287,7 @@ def promote_lesson_from_evaluation(
 
     evidence = (
         f"External evaluation {grader_id}: {len(selected)}/{len(selected)} "
-        f"held-out cases passed; case IDs: {', '.join(fixed_ids)}."
+        f"evaluation cases passed; case IDs: {', '.join(fixed_ids)}."
     )
     lesson_id = memory.record_lesson(
         capability=capability,
