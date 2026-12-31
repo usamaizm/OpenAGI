@@ -92,11 +92,20 @@ class Agent:
         limitations: list[str] = []
 
         # Each cycle gets a fresh model decision; execution remains allowlisted
-        # and bounded. Stop on no-op, malformed plan, or a tool error.
+        # and bounded. Repeating an identical action cannot create new evidence,
+        # so stop instead of spending the remaining budget on duplicate work.
+        attempted_actions: set[tuple[str, str]] = set()
         for _ in range(self.config.max_tool_calls):
             plan = self._plan(task, memory_context)
             if plan["tool"] is None:
                 break
+            action = (plan["tool"], plan["argument"])
+            if action in attempted_actions:
+                limitations.append(
+                    "The planner repeated an identical tool call; execution stopped."
+                )
+                break
+            attempted_actions.add(action)
             try:
                 output = self.tools.execute(plan["tool"], plan["argument"])
             except (KeyError, ValueError, ArithmeticError) as exc:
