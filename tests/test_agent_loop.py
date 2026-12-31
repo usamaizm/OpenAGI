@@ -172,3 +172,22 @@ def test_agent_uses_only_externally_validated_relevant_lessons(tmp_path):
     prompt = model.calls[-1][1]
     assert "Check units before multiplying quantities." in prompt
     assert "independent-grader-v1" in prompt
+
+
+
+def test_agent_exposes_bounded_structured_plan_execution(tmp_path):
+    from openagi.planning import PlanStep
+
+    agent = Agent(
+        model=ScriptedModel(["Done."]),
+        memory=SQLiteMemory(tmp_path / "planned.sqlite3"),
+        tools=registry(),
+    )
+    report = agent.run_plan([
+        PlanStep("double", "double", "9"),
+        PlanStep("again", "double", "{{double}}", ("double",)),
+    ])
+
+    assert report.succeeded
+    assert report.by_id["double"].output == "18"
+    assert report.by_id["again"].output == "36"
