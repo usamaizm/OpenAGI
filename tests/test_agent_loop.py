@@ -108,3 +108,45 @@ def test_agent_stops_repeated_identical_tool_calls(tmp_path):
     assert result.tool_results[0]["result"] == "4"
     assert any("repeated an identical tool call" in item for item in result.limitations)
     assert len(model.calls) == 3
+
+
+def test_agent_persists_tool_observations_and_reuses_them_on_later_runs(tmp_path):
+    memory = SQLiteMemory(tmp_path / "world-state.sqlite3")
+    first_model = ScriptedModel([
+        json.dumps({"tool": "double", "argument": "21"}),
+        "The tool returned 42.",
+    ])
+    first = Agent(
+        model=first_model, memory=memory, tools=registry(),
+        config=AgentConfig(max_tool_calls=1),
+    )
+    first.run("Double 21")
+
+    second_model = ScriptedModel(["I found the earlier tool observation."])
+    second = Agent(
+        model=second_model, memory=memory, tools=registry(),
+        config=AgentConfig(max_tool_calls=0),
+    )
+    second.run("Double 21")
+
+    assert "Prior sourced observations" in second_model.calls[-1][1]
+    assert "42" in second_model.calls[-1][1]
+    observations = memory.recall_observations("Double 21")
+    assert len(observations) == 1
+    assert observations[0]["tool"] == "double"
+
+
+def test_evaluation_does_not_write_tool_observations(tmp_path):
+    memory = SQLiteMemory(tmp_path / "heldout-observations.sqlite3")
+    model = ScriptedModel([
+        json.dumps({"tool": "double", "argument": "3"}),
+        "Result is 6.",
+    ])
+    agent = Agent(
+        model=model, memory=memory, tools=registry(),
+        config=AgentConfig(max_tool_calls=1),
+    )
+
+    agent.run("held out task", record_experience=False)
+
+    assert memory.recall_observations("held out task") == []
