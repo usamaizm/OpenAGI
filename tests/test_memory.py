@@ -168,6 +168,7 @@ def test_semantic_memory_foreign_key_cascade_removes_orphaned_vectors(tmp_path):
     episode_id = memory.remember("Car maintenance", "Rotate the tires")
 
     with sqlite3.connect(path) as db:
+        db.execute("PRAGMA foreign_keys = ON")
         db.execute("DELETE FROM episodes WHERE id = ?", (episode_id,))
         remaining = db.execute(
             "SELECT COUNT(*) FROM episode_embeddings WHERE episode_id = ?",
@@ -196,3 +197,28 @@ def test_observation_memory_preserves_tool_provenance_and_filters_queries(tmp_pa
     assert matches[0]["metadata"] == '{"source": "allowlisted_tool"}'
     assert memory.recall_observations("orbital mechanics") == []
     assert memory.recall_observations("Stockton", limit=0) == []
+
+
+def test_only_externally_validated_lessons_are_stored_and_recalled(tmp_path):
+    import pytest
+
+    memory = SQLiteMemory(tmp_path / "lessons.sqlite3")
+    with pytest.raises(ValueError, match="explicit external validation"):
+        memory.record_lesson(
+            capability="reasoning", lesson="Check units", evidence="failed example",
+            source="agent reflection",
+        )
+
+    lesson_id = memory.record_lesson(
+        capability="quantitative reasoning",
+        lesson="Normalize units before comparing measurements",
+        evidence="Passed 18 of 20 held-out unit conversion cases",
+        source="evaluation-suite-v1",
+        validated=True,
+    )
+    matches = memory.recall_lessons("unit measurements")
+
+    assert len(matches) == 1
+    assert matches[0]["id"] == lesson_id
+    assert matches[0]["source"] == "evaluation-suite-v1"
+    assert memory.recall_lessons("unrelated astronomy") == []
