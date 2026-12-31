@@ -74,3 +74,25 @@ def test_semantic_memory_rejects_invalid_and_mismatched_vectors(tmp_path):
     memory.remember("Car maintenance", "Rotate the tires")
     with pytest.raises(ValueError, match="dimension mismatch"):
         memory.recall("wide automobile")
+
+
+def test_semantic_memory_rolls_back_episode_when_embedding_insert_fails(tmp_path):
+    import sqlite3
+    import pytest
+    from openagi.memory import SemanticSQLiteMemory
+
+    path = tmp_path / "atomic.sqlite3"
+    memory = SemanticSQLiteMemory(path, embedding_provider=TinySemanticEmbedder())
+    with sqlite3.connect(path) as db:
+        db.execute("""
+            CREATE TRIGGER reject_embedding BEFORE INSERT ON episode_embeddings
+            BEGIN
+                SELECT RAISE(ABORT, 'simulated embedding write failure');
+            END
+        """)
+
+    with pytest.raises(sqlite3.IntegrityError, match="simulated embedding write failure"):
+        memory.remember("Car maintenance", "Rotate the tires")
+
+    # The episode and its vector share one transaction: neither may survive alone.
+    assert memory.recall("", 10) == []
