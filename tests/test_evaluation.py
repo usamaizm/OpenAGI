@@ -1,5 +1,6 @@
-from openagi.core import Agent
+from openagi.core import Agent, AgentConfig
 from openagi.evaluation import EvaluationCase, evaluate
+from openagi.memory import SQLiteMemory
 from openagi.models import ModelResponse
 
 
@@ -24,6 +25,21 @@ def test_evaluate_reports_accuracy_by_capability():
     assert report.by_capability["math"]["accuracy"] == 1.0
     assert report.by_capability["logic"]["accuracy"] == 0.0
     assert report.brier_score == ((0.8 - 1) ** 2 + (0.8 - 0) ** 2) / 2
+    assert all(case.memories_used == 0 for case in report.cases)
+
+
+def test_evaluation_records_memory_exposure(tmp_path):
+    memory = SQLiteMemory(tmp_path / "memory.sqlite3")
+    memory.remember("multiply numbers", "The product is 42.")
+    agent = Agent(
+        model=FixedModel(),
+        memory=memory,
+        config=AgentConfig(memory_enabled=True, max_tool_calls=0),
+    )
+    report = evaluate(agent, [
+        EvaluationCase("transfer-1", "multiply numbers", lambda text: True),
+    ])
+    assert report.cases[0].memories_used == 1
 
 
 def test_empty_evaluation_is_well_defined():
