@@ -55,3 +55,52 @@ def test_invalid_case_rejected():
         evaluate(Agent(model=FixedModel()), [
             EvaluationCase("", "task", lambda text: True)
         ])
+
+
+
+def test_evaluation_does_not_leak_held_out_answers_into_later_cases(tmp_path):
+    class RecordingModel(FixedModel):
+        def __init__(self):
+            super().__init__(answer="secret held-out answer")
+            self.prompts = []
+
+        def generate(self, system, prompt):
+            self.prompts.append(prompt)
+            return super().generate(system, prompt)
+
+    memory = SQLiteMemory(tmp_path / "isolated.sqlite3")
+    model = RecordingModel()
+    agent = Agent(
+        model=model,
+        memory=memory,
+        config=AgentConfig(memory_enabled=True, max_tool_calls=0),
+    )
+
+    report = evaluate(agent, [
+        EvaluationCase("first", "first held-out task", lambda text: True),
+        EvaluationCase("second", "second held-out task", lambda text: True),
+    ])
+
+    assert report.total == 2
+    assert all(case.memories_used == 0 for case in report.cases)
+    assert "first held-out task" not in model.prompts[1]
+    assert "secret held-out answer" not in model.prompts[1]
+    assert memory.recall("first held-out task", 10) == []
+
+
+def test_evaluation_can_read_seeded_memory_without_mutating_it(tmp_path):
+    memory = SQLiteMemory(tmp_path / "seeded.sqlite3")
+    memory.remember("learned multiplication rule", "multiply factors to get product")
+    model = FixedModel()
+    agent = Agent(
+        model=model,
+        memory=memory,
+        config=AgentConfig(memory_enabled=True, max_tool_calls=0),
+    )
+
+    report = evaluate(agent, [
+        EvaluationCase("transfer", "learned multiplication rule", lambda text: True),
+    ])
+
+    assert report.cases[0].memories_used == 1
+    assert len(memory.recall("learned multiplication rule", 10)) == 1
