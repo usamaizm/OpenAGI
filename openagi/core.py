@@ -5,6 +5,7 @@ import json
 from dataclasses import dataclass, field
 
 from .memory import SQLiteMemory
+from .planning import PlanReport, PlanStep, execute_plan as execute_tool_plan
 from .models import LanguageModel, model_from_env
 from .tools import ToolRegistry, default_tools
 
@@ -74,6 +75,10 @@ class Agent:
         if not isinstance(name, str) or not isinstance(argument, str):
             return {"tool": None, "argument": ""}
         return {"tool": name, "argument": argument}
+
+    def run_plan(self, steps: list[PlanStep] | tuple[PlanStep, ...], *, max_steps: int = 16) -> PlanReport:
+        """Execute a validated dependency-aware plan using this agent's allowlisted tools."""
+        return execute_tool_plan(self.tools, steps, max_steps=max_steps)
 
     def run(self, task: str, *, record_experience: bool = True) -> AgentResult:
         task = task.strip()
