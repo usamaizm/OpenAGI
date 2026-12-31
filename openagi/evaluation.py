@@ -95,3 +95,63 @@ def evaluate(agent: Agent, cases: Iterable[EvaluationCase]) -> EvaluationReport:
         by_capability=by_capability,
         cases=tuple(results),
     )
+
+
+
+@dataclass(frozen=True)
+class MemoryAblationReport:
+    """Paired comparison of the same held-out cases with memory on and off."""
+
+    with_memory: EvaluationReport
+    without_memory: EvaluationReport
+    improved: int
+    regressed: int
+    unchanged: int
+    accuracy_delta: float
+
+
+def evaluate_memory_ablation(
+    memory_agent: Agent,
+    no_memory_agent: Agent,
+    cases: Iterable[EvaluationCase],
+) -> MemoryAblationReport:
+    """Compare two independently constructed agents on identical held-out cases.
+
+    The caller must seed memory_agent before this call. The no-memory agent
+    must have memory disabled. Evaluation itself never writes test outcomes to
+    either agent's memory.
+    """
+    if not memory_agent.config.memory_enabled:
+        raise ValueError("memory_agent must have memory_enabled=True")
+    if no_memory_agent.config.memory_enabled:
+        raise ValueError("no_memory_agent must have memory_enabled=False")
+    if memory_agent.memory is no_memory_agent.memory:
+        raise ValueError("Ablation agents must use separate memory stores")
+
+    fixed_cases = tuple(cases)
+    ids = [case.case_id for case in fixed_cases]
+    if len(ids) != len(set(ids)):
+        raise ValueError("Evaluation case IDs must be unique for paired comparison")
+
+    with_memory = evaluate(memory_agent, fixed_cases)
+    without_memory = evaluate(no_memory_agent, fixed_cases)
+    no_memory_by_id = {case.case_id: case for case in without_memory.cases}
+
+    improved = regressed = unchanged = 0
+    for case in with_memory.cases:
+        baseline = no_memory_by_id[case.case_id]
+        if case.passed and not baseline.passed:
+            improved += 1
+        elif baseline.passed and not case.passed:
+            regressed += 1
+        else:
+            unchanged += 1
+
+    return MemoryAblationReport(
+        with_memory=with_memory,
+        without_memory=without_memory,
+        improved=improved,
+        regressed=regressed,
+        unchanged=unchanged,
+        accuracy_delta=with_memory.accuracy - without_memory.accuracy,
+    )
