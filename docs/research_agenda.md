@@ -18,6 +18,9 @@ The repository now contains several connected, testable research lanes:
   memory ablations.
 - **World state:** a persistent relational fact store that retains source and
   confidence metadata and surfaces contradictory claims instead of overwriting them.
+- **Causal hypotheses:** a provenance-aware directed acyclic graph with evidence-type
+  labels, confidence metadata, cycle rejection, and bounded effect traversal. Edges are
+  supplied hypotheses, not causally discovered or experimentally validated mechanisms.
 - **Evaluation:** externally graded capability benchmarks, calibration diagnostics,
   retrieval metrics, and paired reference/candidate comparisons.
 
@@ -57,8 +60,8 @@ robust long-horizon search, and principled continual learning remain open resear
 ## Next technical research questions
 
 - Which state representation best supports cross-domain transfer?
-- How can relational claims be upgraded into causal hypotheses with uncertainty and
-  intervention-based tests?
+- How can supplied causal hypotheses be tested against intervention datasets, calibrated,
+  falsified, and used for counterfactual prediction?
 - How should a system learn reusable skills from successful and failed episodes?
 - Which planning methods improve long-horizon reliability without unbounded search?
 - How can evaluations detect contamination and distinguish memorization from transfer?
