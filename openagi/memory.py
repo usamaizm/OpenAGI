@@ -106,7 +106,7 @@ class SemanticSQLiteMemory(SQLiteMemory):
         return vector
 
     def remember(self, task: str, outcome: str, metadata: dict[str, Any] | None = None) -> int:
-        vector = self._validated_vector(self.embedding_provider.embed(task + "\\n" + outcome))
+        vector = self._validated_vector(self.embedding_provider.embed(task + "\n" + outcome))
         episode_id = super().remember(task, outcome, metadata)
         try:
             with self._connect() as db:
