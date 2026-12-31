@@ -16,6 +16,7 @@ class AgentConfig:
         "State assumptions, distinguish evidence from speculation, and report uncertainty."
     )
     max_memory_items: int = 6
+    memory_enabled: bool = True
     max_tool_calls: int = 3
 
 
@@ -45,6 +46,8 @@ class Agent:
         self.config = config or AgentConfig()
         if self.config.max_tool_calls < 0:
             raise ValueError("max_tool_calls must not be negative")
+        if self.config.max_memory_items < 0:
+            raise ValueError("max_memory_items must not be negative")
 
     def _plan(self, task: str, memory_context: str) -> dict:
         names = [item["name"] for item in self.tools.describe()]
@@ -77,7 +80,10 @@ class Agent:
         if not task:
             raise ValueError("Task must not be empty")
 
-        episodes = self.memory.recall(task, self.config.max_memory_items)
+        episodes = (
+            self.memory.recall(task, self.config.max_memory_items)
+            if self.config.memory_enabled else []
+        )
         memory_context = "\n".join(
             f"- Previous task: {e['task']}\n  Outcome: {e['outcome'][:500]}"
             for e in episodes
@@ -125,11 +131,12 @@ class Agent:
             limitations.append("Confidence is not independently calibrated; verify important claims.")
         if type(self.model).__name__ == "OfflineModel":
             limitations.append("OfflineModel is a placeholder baseline, not a capable reasoning model.")
-        self.memory.remember(
-            task, response.text,
-            {"confidence": response.confidence, "model": type(self.model).__name__,
-             "tool_calls": len(tool_results)},
-        )
+        if self.config.memory_enabled:
+            self.memory.remember(
+                task, response.text,
+                {"confidence": response.confidence, "model": type(self.model).__name__,
+                 "tool_calls": len(tool_results)},
+            )
         return AgentResult(
             task=task, response=response.text,
             confidence=max(0.0, min(1.0, response.confidence)),
